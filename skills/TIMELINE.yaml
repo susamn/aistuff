@@ -106,6 +106,20 @@ categories:
           - "scaffold systemd unit"
           - "add personal service"
 
+      - name: global-applications-guidelines
+        intent: execution
+        trigger_examples:
+          - "want to build a new app"
+          - "lets work on a project"
+          - "lets create a new app"
+
+      - name: global-applications-guidelines
+        intent: execution
+        trigger_examples:
+          - "want to build a new app"
+          - "lets work on a project"
+          - "lets create a new app"
+
   - path: deprecated
     skills:
       - name: model-usage
@@ -132,14 +146,5 @@ categories:
           - "lets plan a project"
           - "lets think about an idea"
           - "I have an idea"
-
-  - path: .
-    skills:
-      - name: global-applications-guidelines
-        intent: execution
-        trigger_examples:
-          - "want to build a new app"
-          - "lets work on a project"
-          - "lets create a new app"
 
 note: Skills folder and timeline. This will be modified as new skills are created or updated. Skills under the "deprecated" category are disabled (suffixed `.disabled` on disk).
