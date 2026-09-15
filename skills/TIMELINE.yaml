@@ -55,6 +55,15 @@ categories:
           - "what type is this"
           - "lsp query"
 
+      - name: homebrew-tap-manager
+        intent: lifecycle
+        trigger_examples:
+          - "add <tool> to homebrew"
+          - "publish <tool> to brew"
+          - "release <tool>"
+          - "my tap is out of date"
+          - "why is brew still on the old version"
+
   - path: personal
     skills:
       - name: skill-creator

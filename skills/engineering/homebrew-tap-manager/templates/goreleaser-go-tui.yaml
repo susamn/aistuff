@@ -1,0 +1,80 @@
+# GoReleaser builds the release binaries and updates susamn/homebrew-tap.
+# Exercise locally with: goreleaser release --snapshot --clean
+#
+# REVIEW BEFORE COMMITTING — the scaffolder guesses `main`, and cannot know
+# your target platforms, description, or runtime dependencies.
+version: 2
+
+project_name: @@NAME@@
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: @@NAME@@
+    main: @@MAIN@@
+    binary: @@NAME@@
+    env:
+      - CGO_ENABLED=0
+    # Trim this to what the tool can actually talk to. A Linux-only tool
+    # (anything reading /sys, /proc, or a Linux-only daemon) builds linux only.
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: @@NAME@@
+    ids:
+      - @@NAME@@
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+      - "^build:"
+      - "^merge:"
+
+homebrew_casks:
+  - name: @@NAME@@
+    repository:
+      owner: susamn
+      name: homebrew-tap
+      branch: main
+      # A fine-grained PAT with Contents:read-write on susamn/homebrew-tap.
+      # The default GITHUB_TOKEN cannot push to another repository.
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    homepage: "https://github.com/susamn/@@NAME@@"
+    description: "TODO one-line description"
+    commit_msg_template: "@@NAME@@ {{ .Tag }}"
+    # Drop this block if the tool has no non-Homebrew runtime dependency.
+    # caveats: |
+    #   @@NAME@@ needs <thing>, which Homebrew does not package:
+    #
+    #     Arch     sudo pacman -S <thing>
+    #     Debian   sudo apt install <thing>
+    #     Fedora   sudo dnf install <thing>
+
+release:
+  github:
+    owner: susamn
+    name: @@NAME@@
