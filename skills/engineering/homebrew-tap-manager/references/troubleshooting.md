@@ -25,9 +25,24 @@ Contents: read and write), then, in a terminal that is not this agent's:
 gh secret set HOMEBREW_TAP_TOKEN --repo susamn/<tool>
 ```
 
-Then re-run the failed job (`gh run rerun <run-id> --repo susamn/<tool>`) — no
-need to cut a new tag, GoReleaser re-renders the cask from the existing release.
-If the release was partially created, `--clean` plus a rerun is still safe.
+Then decide by how far the original run got:
+
+- **It never published the GitHub release** — rerun the job
+  (`gh run rerun <run-id> --repo susamn/<tool>`). Nothing exists yet, so
+  GoReleaser builds and publishes cleanly.
+- **It published the release, then 401'd on the cask** — a rerun does *not*
+  work. GoReleaser re-uploads the release assets before it ever reaches the
+  cask step, and GitHub rejects each one:
+  `422 Validation Failed [{Resource:ReleaseAsset Field:name Code:already_exists}]`.
+  Cut the next patch version instead; the cask renders from that release.
+
+Check first: `gh release view v<x> --repo susamn/<tool>`. A release with assets
+means you are in the second case.
+
+Before cutting a version purely to repair the tap, check whether the tap is
+actually wrong — `tap.sh status`. If a hand-committed cask already matches the
+latest tag, nothing is broken for users and the automation simply proves itself
+on the next real release. Do not burn a version number to re-prove it.
 
 `tap.sh doctor` reports this across every tool at once. The scaffolded workflow
 fails fast on a missing secret *before* publishing, so new tools cannot hit the

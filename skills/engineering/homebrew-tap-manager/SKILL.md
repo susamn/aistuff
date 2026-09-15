@@ -1,7 +1,7 @@
 ---
 name: homebrew-tap-manager
 description: Manage every Homebrew-distributed tool through the single tap susamn/homebrew-tap — add a new tool, cut a release, check drift between a source repo's latest tag and what the tap ships, or hand-bump a script formula. Use when asked to publish a tool to Homebrew, ship/release a new version, fix a stale tap, or add a project to brew.
-version: 1.0.0
+version: 1.0.1
 kind: system
 triggers:
   - "add <tool> to homebrew"
@@ -36,7 +36,7 @@ onchange:
   - "Update the skill's version and the updated_at timestamp in SKILL.md"
   - "Update the TIMELINE.yaml entry for this skill in {{INSTRUCTION_DIR}}"
 created_at: 2026-09-14
-updated_at: 2026-09-14
+updated_at: 2026-09-15
 ---
 
 # Homebrew tap manager
