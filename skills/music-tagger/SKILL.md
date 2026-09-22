@@ -1,7 +1,7 @@
 ---
 name: music-tagger
-description: Batch update media file metadata (tags) using ffmpeg. Use when needing to update artist, album, or other ID3 tags for multiple files.
-version: 2.0.0
+description: Batch update media file metadata (tags) using mutagen. Use when needing to update artist, album, or other ID3 tags for multiple files.
+version: 2.1.0
 kind: pipeline
 triggers:
   - "update media tags"
@@ -9,21 +9,24 @@ triggers:
   - "update artist metadata"
 intent: media
 guardrails:
-  - Always use `-c copy` so ffmpeg never re-encodes the audio.
-  - Write to a temp file and replace on success — never edit in place.
+  - Uses mutagen, never ffmpeg, to write tags — ffmpeg's `-c copy -metadata`
+    remux was found to silently truncate a real file's audio to a few
+    seconds while still reporting success (exit 0), on a file with an
+    unusual mp3 frame structure. mutagen patches the tag block in place and
+    never touches audio data.
   - Confirm the mapping with the user before running it across a directory.
 resources:
   - <SKILL_PATH>/scripts/batch-tagger.py
 tools:
-  - ffmpeg
+  - mutagen (pip install --user mutagen)
   - python3
 created_at: 2026-05-30
-updated_at: 2026-07-29
+updated_at: 2026-09-21
 ---
 
 # Music tagger
 
-Batch-updates media metadata (.m4a, .mp3) via ffmpeg.
+Batch-updates media metadata (.m4a, .mp3) via mutagen.
 
 ## Workflow
 
