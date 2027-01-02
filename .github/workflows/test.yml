@@ -1,0 +1,44 @@
+name: Skill tests
+
+on: [push, pull_request]
+
+# A second push to the same branch makes the first run irrelevant.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest suites
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.x'
+
+    - name: Install ffmpeg
+      # some skills' tests (e.g. music-tagger) generate real tiny audio
+      # fixtures via ffmpeg rather than mocking the tag library.
+      run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+
+    - name: Install test dependencies
+      run: pip install pytest mutagen
+
+    - name: Run every skill's test suite
+      # Directory discovery, not named skills, so a new skill's pytest.ini
+      # is picked up automatically instead of silently never running - same
+      # convention as the bats suite in the parent dotfiles repo.
+      run: |
+        rc=0
+        for dir in $(find skills -maxdepth 3 -name pytest.ini -exec dirname {} \;); do
+          echo "::group::$dir"
+          (cd "$dir" && python3 -m pytest tests/ -v) || rc=1
+          echo "::endgroup::"
+        done
+        exit $rc
