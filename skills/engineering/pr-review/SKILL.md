@@ -1,7 +1,7 @@
 ---
 name: pr-review
 description: Review a GitHub pull request chunk-by-chunk with inference-driven findings (security, correctness, performance, etc.), persisted per review and browsable as a full-width two-pane diff viewer on mosaic. Use when asked to review a PR, generate a PR review, or check past PR review findings.
-version: 3.1.0
+version: 3.2.0
 kind: data
 intent: code-review
 triggers:
@@ -41,7 +41,7 @@ Review a GitHub PR chunk-by-chunk and browse findings on a full-width two-pane d
 
 ## Rules
 
-- Read `references/review-criteria.md` (9 categories, `must-fix` / `should-fix` / `suggestion`) and `references/schema.md` (`"schema": 1`, line anchoring) before authoring findings.
+- Read `references/review-criteria.md` (two-axis Spec vs Standards pass, 9 categories, 12 Fowler smells baseline, `must-fix` / `should-fix` / `suggestion`) and `references/schema.md` (`"schema": 1`, line anchoring) before authoring findings.
 - Anchor findings accurately by reading `@@ -a,b +c,d @@` hunk headers (`side: RIGHT` for added/context lines; `side: LEFT` for removed lines).
 - Never read raw persisted JSON just to summarize reviews — always run `<SKILL_PATH>/scripts/run.sh summary [review_id]`.
 - Chunking is file-atomic (`MAX_CHUNK_SIZE`, default 100KB checked between files) so diff rendering never splits a file across pages.
