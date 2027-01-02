@@ -26,6 +26,18 @@ categories:
           - "clean code"
           - "keep code clean"
 
+      - name: diagnosing-bugs
+        kind: debug
+        intent:
+          - analysis
+          - execution
+        triggers:
+          - "diagnose this bug"
+          - "debug this"
+          - "why is this failing"
+          - "performance regression"
+          - "find the root cause"
+
       - name: git-repo-conventions
         kind: guidance
         intent: execution
