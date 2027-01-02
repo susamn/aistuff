@@ -169,11 +169,17 @@ categories:
           - "SKILL.md schema"
 
       - name: skill-creator
-        kind: hybrid
-        intent: meta
+        kind: meta
+        intent:
+          - generation
+          - lifecycle
         triggers:
           - "create a new skill"
           - "add a skill"
+          - "scaffold a skill"
+        depends_on:
+          - skill-anatomy-and-lifecycle
+          - skill-manager
 
       - name: skill-importer
         kind: hybrid

@@ -1,177 +1,71 @@
-# The pipeline script contract
+# Script contract
 
-Required reading before writing a `kind: pipeline` skill. Everything here exists
-to keep determinable work out of inference and raw data out of context.
+Rules for any skill that includes `scripts/`. Keep determinable work in code and raw data out of agent context.
 
-## Stream discipline
+## Documentation & dependencies
 
-| stream | carries | rule |
+- **Top header doc**: every script starts with a comment block stating what it does, usage/modes, exit codes, and **required binaries**.
+- **`-h` / `--help`**: always prints the full header documentation and exits `0`.
+- **Upfront binary checks**: declare binaries in frontmatter `tools:` and verify each with `command -v` before doing work. Never fail mid-run with raw `command not found` — print a clear message naming the missing binary (and structured JSON on `stdout` for agent scripts) and exit `2`.
+
+## Streams & exit codes
+
+| channel | rule |
+|---|---|
+| `stdout` | **Data only** (summary projection or artifact path). Machine-parseable, no prose. |
+| `stderr` | Diagnostics, progress (`pv`), warnings. Never parsed. |
+| exit code | `0` ok · `1` findings/violations · `2` could not run |
+
+## Entrypoint & TTY-aware mode
+
+- One entrypoint with subcommands (`run.sh analyze | summary | verbose`), not many single-purpose scripts.
+- Resolve skill path from the script's real location (skills are symlinked):
+  ```bash
+  SKILL_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+  ```
+- **Dual mode (agent-safe + human-friendly)**:
+  - Flag/arg passed → run non-interactively, `stdout` = data only.
+  - Missing arg + TTY (`[[ -t 0 ]]`) → prompt via `fzf` if installed.
+  - Missing arg + no TTY (agent) → exit `2` with usage; never hang on prompts.
+
+## Preferred CLI tools
+
+Ask/use these when they fit; guard with `command -v` and TTY checks so scripts degrade cleanly:
+
+| tool | use for | fallback / rule |
 |---|---|---|
-| stdout | **data only** — the projection or artifact path | machine-parseable, nothing conversational |
-| stderr | diagnostics, progress, warnings | never parsed; safe to be verbose |
-| exit code | `0` success · `1` violations found · `2` could not run | the agent branches on this before reading anything |
+| `fzf` | interactive picking when no arg passed | TTY only (`[[ -t 0 ]]`); skip when flags are passed |
+| `pv` | progress bar for long streams/copies | write progress to `stderr`; fall back to `cat` if missing or non-TTY |
+| `jq` | all JSON parsing and formatting | never parse JSON with `sed`/`awk` |
+| `rg` | recursive text search | faster than `grep -r` |
+| `fd` | fast file discovery | cleaner than `find` |
+| `bat` | syntax-highlighted human preview | TTY only; fall back to `cat` when piped |
 
-A script that mixes progress chatter into stdout forces the agent to parse prose
-to find the data. Keep them separate and the agent can trust stdout blindly.
+## Summary projection + handle
 
-## Failure is a value, not a crash
+Never dump raw artifacts into context. Ship a `summary` mode that prints:
+1. One compact line per finding with evidence (commit, PR, file path, or row ID). Truncate if >30 lines and state how many were omitted.
+2. The full artifact path on the last line so the agent can drill down if needed.
 
-An unhandled traceback is itself a context dump — the exact thing this contract
-prevents. Catch failures and emit a structured value instead:
+```
+<id>   <band>   <value> <unit>   <evidence>
+<artifact>: /abs/path/to/artifact.json
+```
+
+## Chaining & tunables
+
+- Pass intermediate data between scripts via versioned files on disk (`"schema": 1`), not through the agent.
+- Store thresholds/weights/limits in a data file beside the script (e.g. `thresholds.json`), never hardcoded in logic.
+- Skip artifact/threshold scaffolding for simple one-off scripts.
+
+## Structured failures
+
+Never print raw stack traces to `stdout`. Write details to a log file and emit one JSON line:
 
 ```json
-{ "status": "error", "id": "<pointer/step id>", "reason": "one line, no stack",
-  "log": "/abs/path/to/full-error.log",
-  "remedy": "gh auth login" }
+{"status":"error","id":"<step>","reason":"one line","log":"/path/to.log","remedy":"optional"}
 ```
 
-The agent sees one line and knows where the detail is. Never print a stack trace
-to stdout; write it to the log path and reference it.
-
-`remedy` is **optional, and only for enumerated failures the script recognizes** —
-a missing binary, an unauthenticated CLI, an absent config key. For those the fix
-is deterministic and the script author knows it better than the agent can infer
-at runtime, so stating it saves a diagnostic round trip.
-
-Never attach a `remedy` to an unexpected error. A confidently wrong suggestion is
-worse than none: it aims the agent at the wrong fix with the authority of the
-tool that just failed. Unknown failure means `reason` plus `log`, nothing more.
-
-Partial failure must not abort the run. A pipeline of ten steps where step four
-fails should return nine results plus one structured error, not nothing.
-
-## Recovery is the agent's call
-
-A script *reports* failure; it does not decide the response. Retrying with
-different arguments, skipping the step, falling back to another data source, or
-stopping to ask the user are judgment calls that depend on what the user is
-trying to achieve — context the script does not have and cannot be given.
-
-This is also why partial failure must return partial results: the agent needs to
-see what succeeded before it can sensibly choose what to do about what didn't.
-
-## The summary projection (mandatory)
-
-Every pipeline skill ships a command whose only job is the script→agent boundary.
-Without it, the agent reads a full artifact to write three sentences — the most
-common way this whole design gets defeated in practice.
-
-```
-<script> summary <artifact>
-```
-
-emits **one line per finding**, and nothing else:
-
-```
-commit-size-discipline   warning   18.2% commits >1000 LOC   PR #412
-contributor-concentration critical  bus factor 1             a4f21c9
-issue-staleness          ok        median 3.1d               —
-<artifact>: /home/user/.local/share/<skill>/data/<project>.json
-```
-
-Rules:
-
-- One line per finding. If there are more than ~30 findings, the projection
-  itself must rank and truncate, and say how many were withheld.
-- Every line carries **evidence** — a commit hash, PR number, file path, row id.
-  A number without evidence cannot be verified or explained by the agent.
-- The last line is always the **handle**: the absolute path of the full artifact.
-  This is the escape hatch. It is not optional.
-
-## Handles: the escape hatch
-
-Compression is inference relocated to authoring time. You are guessing, at
-authoring time, what will matter at runtime — and anomalies hide in exactly what
-you filtered out. The handle is what makes that guess recoverable.
-
-A handle is any of: an absolute artifact path, a re-run command with narrower
-scope, or a file path plus line range. Every compressed output carries one.
-
-When the agent sees a number that looks wrong, it follows the handle rather than
-reasoning about a summary it cannot verify.
-
-## Tunables live in data
-
-Logic in code, thresholds in data — always separable:
-
-```json
-{ "thresholds": { "metric": "giant_commit_pct", "direction": "higher_is_worse",
-                  "warning": 5, "critical": 15 } }
-```
-
-```python
-band = band_for(value, cfg["thresholds"])   # logic — total, in code
-```
-
-Retuning a threshold must never require touching logic. If a user says "15 is too
-aggressive," that is a one-line data edit, and the change is visible in a diff.
-
-Determinism is not correctness. A frozen heuristic run a thousand times is
-reproducibly wrong, with the false authority of a number. Keep the thresholds in
-data so they stay visibly a choice, and always present a band together with its
-evidence, never as a verdict.
-
-## Modes, not multiplication
-
-One entrypoint with subcommands, rather than a directory of single-purpose files:
-
-| mode | emits | for |
-|---|---|---|
-| `analyze <target>` | artifact path only | the run itself |
-| `summary <artifact>` | one line per finding + handle | the agent, by default |
-| `verbose <artifact>` | full detail | drill-down after a suspect summary |
-| `validate <artifact>` | nothing, exit code only | CI and pre-commit checks |
-
-Every script is a contract someone has to keep in sync with its callers. Five
-scripts sharing an artifact format means five places for schema drift; one script
-with five modes means one. Split out a second entrypoint only when it is
-independently useful to a caller that does not want the first.
-
-The counterweights from `SKILL.md` apply here hardest. A one-off analysis needs a
-ten-line script, not an artifact schema and a threshold file. Add modes when a
-second caller actually appears — the cost of collapsing two scripts later is far
-lower than the cost of maintaining infrastructure nobody uses.
-
-## Chaining steps
-
-When one script feeds another:
-
-- Intermediate artifacts go **to disk**, not through the agent. The agent
-  orchestrates by passing paths, never contents.
-- Every artifact carries a `schema` version integer. A consumer that reads an
-  unexpected version exits `2` with a clear reason rather than misinterpreting.
-- Each step is independently runnable against a stored artifact, so a failure is
-  debuggable without re-running the whole chain.
-
-A chain the agent cannot observe is a black box: when the last step is wrong,
-nothing can localize the fault. Independently runnable steps plus versioned
-artifacts are what buy back that observability.
-
-## Environment
-
-Scripts resolve their own location rather than assuming a working directory —
-skills are reached through symlinks, so `$0` may be anywhere:
-
-```bash
-SKILL_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
-```
-
-Declare every external binary in frontmatter `tools:`. Check for it and exit `2`
-with a clear reason if missing, rather than failing deep in a pipe.
-
-## Checklist
-
-Before a pipeline skill is done:
-
-- [ ] stdout carries data only; diagnostics on stderr
-- [ ] exit codes 0/1/2 used as specified
-- [ ] failures emit a structured error with a log path; no stack traces on stdout
-- [ ] `remedy` present only on failures the script actually recognizes
-- [ ] partial failure returns partial results, so the agent can choose a fallback
-- [ ] modes on one entrypoint rather than several single-purpose scripts
-- [ ] no schema/threshold/projection scaffolding built for a one-off
-- [ ] a `summary` projection exists and is documented in SKILL.md
-- [ ] every summary line carries evidence
-- [ ] the artifact handle is printed
-- [ ] thresholds live in data, not code
-- [ ] intermediate artifacts are versioned and stay out of context
+- Add `remedy` only for known failures (missing binary, unauthenticated CLI, missing config). Never guess on unexpected errors.
+- Partial failure ≠ abort: return succeeded items plus one error entry per failure.
+- Scripts report failures; the **agent** decides whether to retry, skip, fall back, or ask.

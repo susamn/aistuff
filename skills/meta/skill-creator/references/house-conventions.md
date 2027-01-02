@@ -70,18 +70,18 @@ When a skill generates a standalone tool (a TUI, a utility):
 
 ## Deployment reality
 
-- `skills/` is a **git submodule** (`git@github.com:susamn/skills.git`). Committing
-  a skill is two commits: inside the submodule, then the pointer bump in
-  `~/dotfiles`.
-- `do-stow.sh` symlinks every active skill into every agent's skills directory —
-  there is no per-agent selection.
-- Agent instruction files are **generated** from `skills/AGENTS-TEMPLATE.md` and
-  overwritten on every run. Never edit `~/.claude/CLAUDE.md` directly; the change
-  is silently lost. Edit the template.
-- A skill is disabled by renaming its directory to `<name>.disabled`. Nothing reads
-  the `Enabled` column in the skills table — update it by hand to match.
-- A new skill must be registered in the `## Available skills` table of
-  `AGENTS-TEMPLATE.md`, or it deploys unlisted.
+- Skills live in bucket folders (`engineering`, `productivity`, `meta`, `misc`,
+  `personal`, `in-progress`, `deprecated`).
+- Active buckets (including `in-progress`) are flattened into every agent's
+  skills directory (`{{AGENT_SKILLS_PATH}}/<skill-name>`). Agents never read
+  dotfiles repo paths at runtime.
+- `TIMELINE.yaml` is auto-generated from `SKILL.md` frontmatter + bucket folder
+  by `skill-manager.sh timeline` (and on deploy) and symlinked to
+  `{{AGENT_SKILLS_PATH}}/TIMELINE.yaml`. Never edit it by hand.
+- Agent instruction files are **generated** from `AGENTS-TEMPLATE.md` and
+  overwritten on deploy. Never edit `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md` directly.
+- **Pause temporarily**: suffix `<name>.disabled` inside an active bucket.
+  **Retire permanently**: move to `deprecated/` (no `.disabled` suffix needed).
 
 ## Rclone sync profiles
 
