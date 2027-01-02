@@ -1,17 +1,16 @@
 ---
 name: grilling
 description: Interview the user relentlessly using a design-tree frontier to stress-test a plan, design, or idea until every decision is settled. Use when brainstorming an idea, sharpening a plan, or when the user asks to be grilled.
-version: 1.0.0
+version: 1.0.1
 kind: guidance
 intent:
   - planning
 triggers:
   - "grill me"
   - "stress-test this idea"
-  - "lets brainstorm on an idea"
-  - "lets plan an idea"
-  - "lets plan a project"
-  - "I have an idea"
+  - "stress-test this plan"
+  - "challenge my design"
+  - "poke holes in this"
 guardrails:
   - Never ask the user for facts you can look up in the filesystem, codebase, or tools — look up facts yourself and bring only decisions to the user.
   - Never act or start implementing until the frontier is empty and the user confirms shared understanding.

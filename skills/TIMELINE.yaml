@@ -154,6 +154,20 @@ categories:
 
   - category: productivity
     skills:
+      - name: brainstorming
+        kind: guidance
+        intent:
+          - planning
+        triggers:
+          - "lets brainstorm"
+          - "lets brainstorm on an idea"
+          - "brainstorm an idea"
+          - "I have an idea"
+          - "explore options for"
+          - "help me think through"
+        depends_on:
+          - grilling
+
       - name: grilling
         kind: guidance
         intent:
@@ -161,10 +175,9 @@ categories:
         triggers:
           - "grill me"
           - "stress-test this idea"
-          - "lets brainstorm on an idea"
-          - "lets plan an idea"
-          - "lets plan a project"
-          - "I have an idea"
+          - "stress-test this plan"
+          - "challenge my design"
+          - "poke holes in this"
 
   - category: meta
     skills:
@@ -295,16 +308,6 @@ categories:
 
   - category: deprecated
     skills:
-      - name: brainstorming
-        kind: guidance
-        intent: planning
-        triggers:
-          - "lets brainstorm on an idea"
-          - "lets plan an idea"
-          - "lets plan a project"
-          - "lets think about an idea"
-          - "I have an idea"
-
       - name: model-usage
         kind: pipeline
         intent: metrics
