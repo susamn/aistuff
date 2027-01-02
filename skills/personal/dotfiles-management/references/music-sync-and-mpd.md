@@ -170,6 +170,8 @@ git clone and is fed by `git pull`, not by any timer.
 
 ## 6. The MPD daemon
 
+### Linux: systemd user unit
+
 `mpd.service` is a **user** unit that comes from the distro package. It is *not*
 installed by `linux-system-manager`, *not* in `$SERVICES_PATH`, and *not* a member
 of `personal-services.target` — so it will never appear under `asm` → 51. Manage
@@ -185,6 +187,58 @@ mpdc daemon-status               # systemctl --user status mpd.service
 Being a user unit, it dies at logout unless **lingering** is enabled
 (`loginctl enable-linger <user>` — it is, on this machine). That is the main
 reason linger matters here at all.
+
+### macOS: launchd, self-managed
+
+There is no distro package shipping a unit file here, so `mpdc` renders and
+manages its own **LaunchAgent** — the same `mpdc start|stop|restart|enable|
+disable|daemon-status` commands work unchanged; `mpd-configurer.sh` detects
+`Darwin` via `uname -s` and dispatches to launchd instead of systemd.
+
+```
+dotfiles/.config/mpd/mpd.plist.bak   ← TEMPLATE. version-controlled. Edit THIS.
+            │
+            │  mpdc start / restart / enable
+            │  substitutes @MPD_LABEL@ / @MPD_BIN@ / @MPD_CONF@ / @MPD_LOG_DIR@
+            ▼
+~/Library/LaunchAgents/com.susamn.mpd.plist   ← GENERATED. not tracked.
+```
+
+Same trap as `mpd.conf.bak` → `mpd.conf` (§2): edit the `.bak` template, never
+the rendered plist — it gets overwritten on the next `start`/`restart`/`enable`.
+
+Command → launchctl mapping:
+
+| `mpdc` command | launchctl operation |
+|---|---|
+| `start` | render plist; `kickstart -k` if already loaded, else `bootstrap` |
+| `stop` | `bootout` — stops it for this session only, plist file is untouched |
+| `restart` | render plist; `bootout` then `bootstrap` |
+| `enable` | render plist; `launchctl enable` (persists past reboot) + start |
+| `disable` | `bootout` + `launchctl disable` (persists — won't come back at next login) |
+| `daemon-status` | `launchctl print gui/<uid>/com.susamn.mpd` |
+
+Why `stop` and `disable` are different launchctl calls, not just "stop harder":
+`bootout` alone only unloads the *current* job instance — since the plist file
+stays in `~/Library/LaunchAgents/`, launchd reloads it (and `RunAtLoad` fires
+it again) at the next login. `launchctl disable` writes a persistent override
+that survives that reload, which is what actually matches `systemctl disable`.
+
+The template's `KeepAlive.SuccessfulExit=false` + `ThrottleInterval=5` mirror
+`mpd.service`'s `Restart=on-failure` / `RestartSec=5` on Linux: restart on
+crash, not on a clean exit, throttled so a crash-loop can't spin and drain
+battery. `ProcessType=Background` keeps it out of interactive/foreground
+scheduling. None of this needs a "systemd-equivalent linger" story — a
+LaunchAgent in the `gui/<uid>` domain is tied to the login session the same way
+either way, and it's a laptop used interactively, not something expected to
+run headless across logout.
+
+**Conflict to watch for:** if `brew services start mpd` is ever run on this
+machine, it installs its own LaunchAgent (`homebrew.mxcl.mpd`) — running both
+means two mpd processes fighting over the same socket. `ensure_launch_agent`
+(inside `mpd-configurer.sh`) warns if it detects an mpd process outside its own
+job, but `brew services stop mpd` is the actual fix. Don't use `brew services`
+for mpd on a machine managed by `mpdc` — pick one.
 
 ### It depends on the sync, and nothing enforces that
 
@@ -233,7 +287,7 @@ missing. Deleting `mpd.db` is a safe way to force a full reindex.
 | command | alias | does |
 |---|---|---|
 | `mpd-configurer.sh configure` | `mpdc configure` | regenerate `mpd.conf` from the template + tracks profile + a typed playlists path |
-| `mpd-configurer.sh start\|stop\|restart\|enable\|disable\|daemon-status` | `mpdc …` | manage the `mpd.service` **user** daemon |
+| `mpd-configurer.sh start\|stop\|restart\|enable\|disable\|daemon-status` | `mpdc …` | manage the daemon — `mpd.service` via `systemctl --user` on Linux, a self-rendered LaunchAgent via `launchctl` on macOS (§6) |
 | `mpd-configurer.sh tracks [term] \| playlists \| playlist <n> \| stats \| status` | `mpdc …` | query the library via `mpc` |
 | `mpd-configurer.sh mpc -- <args>` | `mpdc mpc -- …` | raw `mpc` passthrough |
 | `rclone-config-manager.sh` | `rclc` | assemble/split the GPG-encrypted rclone backends |
