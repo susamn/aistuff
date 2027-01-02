@@ -36,7 +36,7 @@ jobs:
       # convention as the bats suite in the parent dotfiles repo.
       run: |
         rc=0
-        for dir in $(find skills -maxdepth 2 -name pytest.ini -exec dirname {} \;); do
+        for dir in $(find skills -maxdepth 3 -name pytest.ini -exec dirname {} \;); do
           echo "::group::$dir"
           (cd "$dir" && python3 -m pytest tests/ -v) || rc=1
           echo "::endgroup::"
