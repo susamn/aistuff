@@ -153,6 +153,18 @@ categories:
           - "analyze commit patterns"
           - "run repo reliability on <repo>"
 
+      - name: tdd
+        kind: guidance
+        intent:
+          - execution
+        triggers:
+          - "use tdd"
+          - "red green refactor"
+          - "build this test-first"
+          - "write integration tests"
+        depends_on:
+          - codebase-design
+
       - name: tui-creator
         kind: system
         intent: system
