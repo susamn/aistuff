@@ -2,24 +2,17 @@
 
 ## Skill organization and timeline
 
-Skills live under `~/dotfiles/workspace/aistuff/skills/` in bucket folders:
+Deployed skills live in `{{AGENT_SKILLS_PATH}}/`. They are grouped by category:
 
-- `engineering/` — daily code work
-- `productivity/` — daily non-code workflow tools
-- `misc/` — kept around, rarely used, not promoted
-- `personal/` — tied to my own setup, not promoted
-- `in-progress/` — drafts not ready to ship
-- `deprecated/` — no longer used
+- `engineering` — daily code work
+- `productivity` — daily non-code workflow tools
+- `meta` — creating, importing, auditing, and managing skills
+- `misc` — kept around, rarely used, not promoted
+- `personal` — tied to my own setup, not promoted
+- `in-progress` — drafts not ready to ship
+- `deprecated` — retired, never deployed
 
-Index file: `~/dotfiles/workspace/aistuff/skills/TIMELINE.yaml`. Read it only when needed to find skill locations, triggers, or organization.
-
-# Commands
-
-Named commands live in `~/dotfiles/workspace/aistuff/skills/commands/`. They are short, reusable instructions (not full skills) used to reload patterns into context mid-session.
-
-When I type `c:<COMMAND>`:
-- Load `~/dotfiles/workspace/aistuff/skills/commands/<command>.md` (lowercase).
-- If the file does not exist, tell me.
+Index file: `{{AGENT_SKILLS_PATH}}/TIMELINE.yaml`. Read it only when needed to find skill categories, triggers, or organization.
 
 # Global guidelines
 
