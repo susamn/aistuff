@@ -1,7 +1,7 @@
 ---
 name: skill-creator
 description: Create and scaffold agent skills following the canonical template and house conventions. Use when creating a new skill or restructuring an existing skill.
-version: 3.2.0
+version: 3.3.0
 kind: meta
 intent:
   - generation
@@ -50,6 +50,10 @@ Optional config: `~/.config/skill-config/skill-creator/skill.properties` (`defau
 - **Writing style**:
   - Write short, imperative instructions — minimal narrative, bullets over paragraphs.
   - Follow the canonical frontmatter and body sections in `skill-anatomy-and-lifecycle`.
+  - **Positive framing over negation**: state the target behavior rather than bans (negation activates the forbidden pattern); pair any hard prohibition with what to do instead.
+  - **Environment as source of truth**: never duplicate lookups the agent can run in one command (`--help`, config files, dir trees) — document unwritten conventions, tradeoffs, and gotchas.
+  - **Checkable completion criteria**: end steps/phases with an observable done condition so agents cannot rush past them.
+  - **Delete no-ops**: drop vague instructions the model already obeys by default; keep only lines that measurably change behavior.
 - **Script granularity**:
   - Prefer one entrypoint with modes (`run.sh analyze | summary | verbose`) over many single-purpose scripts — fewer contracts to drift.
   - Don't build infrastructure for a one-off task; a simple script needs no threshold file or artifact schema.
