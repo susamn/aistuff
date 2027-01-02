@@ -177,6 +177,18 @@ categories:
           - "create subtree menu TUI"
           - "design indexed TUI"
 
+      - name: wizard
+        kind: system
+        intent:
+          - generation
+        triggers:
+          - "create a setup wizard"
+          - "generate a wizard script"
+          - "walk me through setting up secrets"
+          - "manual migration wizard"
+        depends_on:
+          - credential-realizer
+
   - category: productivity
     skills:
       - name: brainstorming
