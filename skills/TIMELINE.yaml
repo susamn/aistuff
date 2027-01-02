@@ -37,6 +37,9 @@ categories:
           - "why is this failing"
           - "performance regression"
           - "find the root cause"
+        depends_on:
+          - credential-realizer
+          - ai-lsp-query
 
       - name: git-repo-conventions
         kind: guidance
@@ -162,8 +165,6 @@ categories:
           - "red green refactor"
           - "build this test-first"
           - "write integration tests"
-        depends_on:
-          - codebase-design
 
       - name: tui-creator
         kind: system
@@ -202,6 +203,18 @@ categories:
           - "stress-test this plan"
           - "challenge my design"
           - "poke holes in this"
+
+      - name: handoff
+        kind: guidance
+        intent:
+          - preparation
+        triggers:
+          - "write a handoff"
+          - "create handoff doc"
+          - "hand this off to a new session"
+          - "prepare session handoff"
+        depends_on:
+          - credential-realizer
 
   - category: meta
     skills:

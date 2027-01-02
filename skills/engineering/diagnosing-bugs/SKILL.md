@@ -21,13 +21,17 @@ resources:
 tools:
   - bash
   - git
+  - rg
+depends_on:
+  - credential-realizer
+  - ai-lsp-query
 created_at: 2027-01-02
 updated_at: 2027-01-02
 ---
 
 # Diagnosing Bugs
 
-Structured 6-phase loop for hard bugs and performance regressions. Skip a phase only when explicitly justified. Read repo `GLOSSARY.md` and relevant ADRs first if they exist.
+Structured 6-phase loop for hard bugs and performance regressions. Skip a phase only when explicitly justified.
 
 *(Adapted from `mattpocock/skills` — `engineering/diagnosing-bugs`.)*
 
@@ -72,7 +76,7 @@ Construct a pass/fail command that goes **red on this exact bug**, trying in ord
 ### Phase 4 — Instrument
 
 - Map each probe to a Phase 3 prediction; change one variable at a time.
-- Prefer: (1) debugger/REPL breakpoint, (2) targeted boundary logs tagged `[DEBUG-<id>]` (never log-everything-and-grep).
+- Prefer: (1) debugger/REPL breakpoint, (2) targeted boundary logs tagged `[DEBUG-<id>]` (never log-everything-and-grep). Use `ai-lsp-query` when tracing callers/references across a codebase.
 - **Performance regressions**: measure first (timing harness, profiler, query plan), then bisect — don't guess with logs.
 
 ### Phase 5 — Fix & regression test

@@ -17,15 +17,13 @@ guardrails:
 resources:
   - <SKILL_PATH>/references/tests.md
   - <SKILL_PATH>/references/mocking.md
-depends_on:
-  - codebase-design
 created_at: 2027-01-02
 updated_at: 2027-01-02
 ---
 
 # Test-Driven Development
 
-Red → green loop producing behavior-focused tests that survive refactors. Consult `GLOSSARY.md` and relevant ADRs if present. If interface/seam design itself is unclear, consult `codebase-design`.
+Red → green loop producing behavior-focused tests that survive refactors.
 
 *(Adapted from `mattpocock/skills` — `engineering/tdd`.)*
 
