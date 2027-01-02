@@ -20,11 +20,13 @@ categories:
 
       - name: cleancode
         kind: guidance
-        intent: execution
+        intent:
+          - execution
         triggers:
           - "c:cleancode"
           - "clean code"
           - "keep code clean"
+          - "refactor for readability"
 
       - name: diagnosing-bugs
         kind: debug
