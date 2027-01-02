@@ -182,13 +182,19 @@ categories:
           - skill-manager
 
       - name: skill-importer
-        kind: hybrid
-        intent: meta
+        kind: meta
+        intent:
+          - lifecycle
+          - generation
         triggers:
           - "import a skill"
           - "import skill from"
           - "bring in skill"
           - "add skill from github"
+        depends_on:
+          - skill-anatomy-and-lifecycle
+          - skill-creator
+          - skill-manager
 
       - name: skill-manager
         kind: meta
@@ -221,9 +227,11 @@ categories:
         intent: system
         triggers:
           - "manage dotfiles"
-          - "add a skill"
           - "modify stow setup"
           - "work inside dotfiles"
+          - "deploy skills"
+        depends_on:
+          - skill-anatomy-and-lifecycle
 
       - name: house-rules
         kind: guidance

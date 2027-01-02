@@ -1,13 +1,13 @@
 ---
 name: dotfiles-management
 description: Manage the dotfiles repository, stow packages, and configure agent skills. Use when adding a skill, modifying the stow setup, or working inside ~/dotfiles.
-version: 3.1.0
+version: 3.2.0
 kind: guidance
 triggers:
   - "manage dotfiles"
-  - "add a skill"
   - "modify stow setup"
   - "work inside dotfiles"
+  - "deploy skills"
 intent: system
 guardrails:
   - Do not stow the workspace/aistuff/ directory.
@@ -25,13 +25,15 @@ tools:
   - bash
   - stow
   - git
+depends_on:
+  - skill-anatomy-and-lifecycle
 created_at: 2026-05-30
-updated_at: 2026-08-16
+updated_at: 2027-01-02
 ---
 # Dotfiles management
 
 > **Only relevant when you are explicitly helping the user manage their dotfiles**
-> (i.e. the user has asked you to add a skill, modify the stow setup, or work inside
+> (i.e. the user has asked you to deploy skills, modify the stow setup, or work inside
 > `~/dotfiles/`). If you are helping with any other task, ignore this section.
 
 ### Repository layout
@@ -45,11 +47,12 @@ updated_at: 2026-08-16
 │   │   └── skills/             # canonical skills
 │   │       ├── .agents             # agent deployment config (4 columns, see below)
 │   │       ├── AGENTS-TEMPLATE.md  # source of every agent's instruction file
-│   │       └── <skill-name>/
+│   │       ├── TIMELINE.yaml       # auto-generated skill index (never edit by hand)
+│   │       └── <category>/<skill-name>/
 │   │           └── SKILL.md
-├── .ignored            # extra ignore patterns read by do-stow.sh
+├── stow-ignores/       # per-machine ignore profiles selected by do-stow.sh
 ├── .stow-local-ignore  # stow's ignore list (REPLACES stow's built-in defaults)
-├── do-stow.sh          # stow + deploy skills + generate instructions + sync mcp
+├── do-stow.sh          # stow + regenerate TIMELINE + deploy skills + instructions + sync mcp
 ├── do-unstow.sh        # reverse of do-stow.sh
 └── onboard.sh          # first-run machine bootstrap
 ```
@@ -58,28 +61,23 @@ updated_at: 2026-08-16
 neither the skills submodule nor the MCP definitions land in `~`.
 `do-stow.sh` then does three things beyond stowing:
 
-1. **Skills** — symlinks every active skill into **every** agent's skills path.
-   There is no per-agent skill selection; all agents receive all skills.
+1. **Skills & index** — regenerates `TIMELINE.yaml` via `skill-manager.sh timeline`,
+   prunes managed stale symlinks in each agent's skills dir, flattens every active
+   bucket (`engineering`, `productivity`, `meta`, `misc`, `personal`, `in-progress`)
+   as symlinks into every agent's skills path, and symlinks `TIMELINE.yaml` alongside
+   them so agents never touch `~/dotfiles/` paths at runtime. Fails fast on duplicate
+   skill names across buckets.
 2. **Instructions** — *generates* each agent's instruction file from
    `workspace/aistuff/skills/AGENTS-TEMPLATE.md`, substituting `{{AGENT_SKILLS_PATH}}` and
    `{{INSTRUCTION_PATH}}`. These are **real files, not symlinks, and they are
-   overwritten on every run.** Never edit `~/.claude/CLAUDE.md` directly — the
-   change will be silently lost. Edit `workspace/aistuff/skills/AGENTS-TEMPLATE.md` instead.
+   overwritten on every run.** Never edit `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md`
+   directly — edit `AGENTS-TEMPLATE.md` instead.
 3. **MCP** — runs `workspace/scripts/agm.sh sync`, which merges
    `workspace/aistuff/mcp/mcp-servers.json` into each agent's MCP config.
 
-### Enabling and disabling a skill
+### Pausing vs retiring a skill
 
-Deployment is decided by directory name alone: a skill directory suffixed
-`.disabled` has its symlink actively removed from every agent and is not
-deployed. Nothing reads the `Enabled` column in the skills table — it is
-documentation that must be updated by hand to match.
-
-```bash
-mv ~/dotfiles/workspace/aistuff/skills/<name> ~/dotfiles/workspace/aistuff/skills/<name>.disabled  # disable
-mv ~/dotfiles/workspace/aistuff/skills/<name>.disabled ~/dotfiles/workspace/aistuff/skills/<name>  # re-enable
-bash ~/dotfiles/do-stow.sh                                                     # apply
-```
+See `skill-anatomy-and-lifecycle` for bucket/pause/retire conventions and the canonical `SKILL.md` schema. After renaming or moving a skill, re-run `./do-stow.sh`.
 
 ### Stow commands
 
@@ -89,33 +87,6 @@ bash ~/dotfiles/do-stow.sh                                                     #
 stow -vt ~ .          # manual stow (.stow-local-ignore handles exclusions)
 stow -Dvt ~ .         # manual unstow
 stow -vt ~ . --adopt  # resolve conflicts
-```
-
-### SKILL.md schema
-
-```yaml
----
-name: skill-name
-description: one-line summary
-version: 1.0.0
-triggers:
-  - "natural language phrase"
-intent: code-review | git | system | debug | media | …
-config_dir: ~/.config/skill-config/skill-name
-guardrails:
-  - Do not X
-resources:
-  - ./scripts/script-name.sh  # Relative to skill directory
-  - $TOOLS_PATH/tool-name     # Global tools
-tools:
-  - bash
-interface:
-  input:
-    param: "type — description"
-  output:
-    result: "type — description"
----
-Markdown body: step-by-step instructions for the agent. Use <SKILL_PATH> placeholder for absolute paths.
 ```
 
 ### Adding a new agent

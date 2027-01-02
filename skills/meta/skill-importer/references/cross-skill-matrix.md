@@ -13,7 +13,7 @@ When a new skill is imported, analyze how it fits into the broader skills ecosys
 
 ## 2. Evaluation Method
 
-1. **Scan `AGENTS-TEMPLATE.md`**: Inspect all active skills in the library, their intents, and triggers.
+1. **Scan `{{AGENT_SKILLS_PATH}}/TIMELINE.yaml`**: Inspect all active skills in the library, their categories, intents, and triggers.
 2. **Match Complementary Intents**:
    - `planning` / `brainstorming` <--> `review` / `critic` / `evaluator`
    - `code-review` / `execution` <--> `vulnerability-manager` / `linter` / `profiler`

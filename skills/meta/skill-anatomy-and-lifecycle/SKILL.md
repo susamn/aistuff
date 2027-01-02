@@ -90,15 +90,7 @@ skills/<category>/<skill-name>/
 └── evals/              # optional — skill evaluation scripts
 ```
 
-`<category>` buckets:
-- `engineering/` — daily code work
-- `productivity/` — daily non-code workflow tools
-- `meta/` — creating, importing, auditing, and managing skills
-- `misc/` — kept around, rarely used, not promoted
-- `personal/` — personal setup, not promoted
-- `in-progress/` — drafts (deployed so they can be tested)
-- `deprecated/` — retired (never deployed; no `.disabled` suffix)
-
+`<category>` buckets: `engineering`, `productivity`, `meta`, `misc`, `personal`, `in-progress` (deployed for testing), `deprecated` (retired, never deployed, no `.disabled` suffix).
 Pause an active skill temporarily by suffixing `<name>.disabled` inside its active bucket.
 
 ## Shape by `kind`
@@ -123,8 +115,4 @@ Pause an active skill temporarily by suffixing `<name>.disabled` inside its acti
   - First run: create if absent and tell the user what was created and why.
   - Activation: read and report loaded properties.
   - Writes: require **explicit user approval first** (state reason + consuming script).
-- **Script rules** (when `scripts/` exists):
-  - Resolve own path via `SKILL_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"`.
-  - Declare external binaries in `tools:`; check upfront and exit `2` if missing.
-  - One entrypoint with modes; `stdout` = data only, `stderr` = diagnostics, exit `0` ok / `1` findings / `2` cannot run.
-  - Emit structured JSON on error (`{"status":"error","id":"...","reason":"...","log":"...","remedy":"optional"}`); partial failure returns partial results; agent decides recovery.
+- **Script rules**: any skill with `scripts/` follows `skill-creator/references/script-contract.md`.

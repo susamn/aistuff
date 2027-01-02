@@ -49,13 +49,7 @@ Optional config: `~/.config/skill-config/skill-creator/skill.properties` (`defau
   - Put total/deterministic work (parsing, counting, diffing, schema checks) in scripts; keep judgment (relevance, ranking, failure recovery) in the agent.
 - **Writing style**:
   - Write short, imperative instructions — minimal narrative, bullets over paragraphs.
-  - Every skill must follow the canonical sections from `skill-anatomy-and-lifecycle`:
-    - Goal (what it achieves + when it applies)
-    - `## Inputs / Prerequisites` (if any)
-    - `## Rules` (non-negotiable rules)
-    - `## Actions` (ordered steps)
-    - `## Validation` (how to confirm success)
-    - `## Read next` (routing table when `references/` or `prompts/` exist)
+  - Follow the canonical frontmatter and body sections in `skill-anatomy-and-lifecycle`.
 - **Script granularity**:
   - Prefer one entrypoint with modes (`run.sh analyze | summary | verbose`) over many single-purpose scripts — fewer contracts to drift.
   - Don't build infrastructure for a one-off task; a simple script needs no threshold file or artifact schema.
@@ -64,9 +58,6 @@ Optional config: `~/.config/skill-config/skill-creator/skill.properties` (`defau
   - Target 100–150 lines for `SKILL.md`; **200 lines is the hard ceiling**.
   - Do not contort or compress prose just to save a few lines.
   - Past 200 lines, extract whole topics verbatim into `references/<topic>.md` and link them in `## Read next`.
-- **Pause vs retire**:
-  - Pause temporarily: suffix `<name>.disabled` inside its active bucket.
-  - Retire permanently: move to `deprecated/` (no `.disabled` suffix).
 
 ## Actions
 
