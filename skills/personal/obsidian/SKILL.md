@@ -1,8 +1,8 @@
 ---
 name: obsidian
 description: Work with Obsidian vaults (plain Markdown notes on disk) and automate via obsidian-cli. Use when reading, creating, searching, or refactoring notes in an Obsidian vault.
-version: 3.4.1
-kind: hybrid
+version: 3.4.2
+kind: data
 triggers:
   - "work with obsidian"
   - "notes in obsidian"
@@ -20,7 +20,7 @@ tools:
   - obsidian-cli
   - python3
 created_at: 2026-05-30
-updated_at: 2026-12-28
+updated_at: 2027-01-02
 ---
 
 An Obsidian vault is a normal folder on disk. Notes are plain Markdown and can be edited with any editor — reach for direct file edits when that is simpler, and Obsidian will pick the change up.

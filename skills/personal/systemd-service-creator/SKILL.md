@@ -1,8 +1,8 @@
 ---
 name: systemd-service-creator
 description: Scaffold, install, and audit personal systemd services and timers attached to personal-services.target for workspace applications. Use when creating systemd units, setting up background daemons, or registering custom personal timers.
-version: 1.0.0
-kind: pipeline
+version: 1.0.1
+kind: system
 triggers:
   - "create systemd service"
   - "create systemd timer"
@@ -11,7 +11,7 @@ triggers:
   - "register systemd service"
 intent: system
 created_at: 2026-07-31
-updated_at: 2026-07-31
+updated_at: 2027-01-02
 guardrails:
   - Always attach personal units to personal-services.target in [Install] WantedBy.
   - In template unit files (e.g. app@.service), use raw %i (lowercase) in ExecStart and Description rather than %I (uppercase), as %I path-unescapes dashes.

@@ -1,8 +1,8 @@
 ---
 name: pr-review
 description: Review a GitHub pull request chunk-by-chunk with inference-driven findings (security, correctness, performance, etc.), persisted per review and browsable as a two-pane diff viewer on the mosaic dashboard. Use when asked to review a PR, generate a PR review, or check past PR review findings.
-version: 3.0.0
-kind: hybrid
+version: 3.0.1
+kind: data
 triggers:
   - "review this PR"
   - "review pull request"
@@ -13,7 +13,7 @@ triggers:
 intent: code-review
 config_dir: ~/.config/skill-config/pr-review
 created_at: 2026-05-30
-updated_at: 2026-07-30
+updated_at: 2027-01-02
 guardrails:
   - Do not post, comment, or push the review anywhere — findings are persisted locally only, browsable on the mosaic dashboard
   - Do not reproduce secrets/tokens/credentials found in a diff inside a finding's comment — reference that one is present, don't repeat it

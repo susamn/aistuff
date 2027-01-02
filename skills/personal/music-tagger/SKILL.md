@@ -1,8 +1,8 @@
 ---
 name: music-tagger
 description: Batch update media file metadata (tags) using ffmpeg. Use when needing to update artist, album, or other ID3 tags for multiple files.
-version: 2.0.0
-kind: pipeline
+version: 2.0.1
+kind: media
 triggers:
   - "update media tags"
   - "batch tag songs"
@@ -18,7 +18,7 @@ tools:
   - ffmpeg
   - python3
 created_at: 2026-05-30
-updated_at: 2026-07-29
+updated_at: 2027-01-02
 ---
 
 # Music tagger

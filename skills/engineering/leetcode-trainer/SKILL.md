@@ -1,8 +1,8 @@
 ---
 name: leetcode-trainer
 description: Practice LeetCode problems in a 3-tab mosaic dashboard (Problem, Intuition, Solution — Python + Go). Starter-seeded with 100 classic problems; add, swap, or remove any problem by URL or description. Use when asked to practice LeetCode, add/swap a coding-interview problem, or open the LeetCode practice dashboard.
-version: 1.0.0
-kind: hybrid
+version: 1.0.1
+kind: data
 triggers:
   - "practice leetcode"
   - "add this leetcode problem"
@@ -12,7 +12,7 @@ triggers:
 intent: execution
 config_dir: ~/.config/skill-config/leetcode-trainer
 created_at: 2026-08-08
-updated_at: 2026-08-08
+updated_at: 2027-01-02
 guardrails:
   - Never copy LeetCode's own problem statement/examples verbatim — paraphrase; keep source_url for the original
   - Both solutions.python and solutions.golang are required and must be correct for the exact approach described in intuition — trace them against the examples before storing

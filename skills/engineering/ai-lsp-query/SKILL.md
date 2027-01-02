@@ -6,8 +6,8 @@ description: >
   listings, and diagnostics — using the same AST-backed data an IDE uses.
   Composable: any other skill can call lsp-query.sh to get semantic context
   before generating or validating code.
-version: 2.0.0
-kind: pipeline
+version: 2.0.1
+kind: debug
 triggers:
   - "find all references to"
   - "who calls this function"
@@ -35,7 +35,7 @@ tools:
   - bash
   - python3
 created_at: 2026-05-30
-updated_at: 2026-07-29
+updated_at: 2027-01-02
 ---
 
 # AI LSP Query — semantic code intelligence

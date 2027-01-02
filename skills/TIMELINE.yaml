@@ -6,7 +6,7 @@ categories:
   - category: engineering
     skills:
       - name: ai-lsp-query
-        kind: pipeline
+        kind: debug
         intent: execution
         triggers:
           - "find all references to"
@@ -81,7 +81,7 @@ categories:
           - "spring framework"
 
       - name: java-vulnerability-manager
-        kind: pipeline
+        kind: debug
         intent: execution
         triggers:
           - "fix vulnerabilities in java project"
@@ -93,7 +93,7 @@ categories:
           - "fix transitive dependency"
 
       - name: leetcode-trainer
-        kind: hybrid
+        kind: data
         intent: execution
         triggers:
           - "practice leetcode"
@@ -113,7 +113,7 @@ categories:
           - "help me design an API contract"
 
       - name: pr-review
-        kind: hybrid
+        kind: data
         intent: code-review
         triggers:
           - "review this PR"
@@ -132,7 +132,7 @@ categories:
           - "python backend"
 
       - name: repo-reliability
-        kind: pipeline
+        kind: data
         intent: analysis
         triggers:
           - "analyze this repo"
@@ -142,7 +142,7 @@ categories:
           - "run repo reliability on <repo>"
 
       - name: tui-creator
-        kind: hybrid
+        kind: system
         intent: system
         triggers:
           - "create indexed TUI"
@@ -242,7 +242,7 @@ categories:
           - "my workflow conventions"
 
       - name: music-tagger
-        kind: pipeline
+        kind: media
         intent: media
         triggers:
           - "update media tags"
@@ -250,14 +250,14 @@ categories:
           - "update artist metadata"
 
       - name: obsidian
-        kind: hybrid
+        kind: data
         intent: notes
         triggers:
           - "work with obsidian"
           - "notes in obsidian"
 
       - name: systemd-service-creator
-        kind: pipeline
+        kind: system
         intent: system
         triggers:
           - "create systemd service"

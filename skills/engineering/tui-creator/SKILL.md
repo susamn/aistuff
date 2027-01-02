@@ -1,8 +1,8 @@
 ---
 name: tui-creator
 description: Guide and engine specification for building index-based tree/subtree Terminal User Interfaces (TUIs). Use when creating indexed menu tools (e.g. 11, 1a, 23), subtree drill-downs, theme selection with color swatches, or task-executing terminal interfaces.
-version: 3.0.0
-kind: hybrid
+version: 3.0.1
+kind: system
 triggers:
   - "create indexed TUI"
   - "build TUI script"
@@ -12,7 +12,7 @@ triggers:
   - "design indexed TUI"
 intent: system
 created_at: 2026-07-28
-updated_at: 2026-07-29
+updated_at: 2027-01-02
 guardrails:
   - ALWAYS use the canonical template engine at <SKILL_PATH>/assets/tui_template.py. Do NOT write menu loops or ANSI rendering code from scratch.
   - ALWAYS place newly created TUI tools inside $TOOLS_PATH/<tui-name>/.

@@ -1,8 +1,8 @@
 ---
 name: repo-reliability
 description: Analyze a git repository's development-process health and fragility — commit patterns, code churn, contributor concentration, PR flow vs review depth, issue responsiveness — via extensible per-pointer scripts that emit JSON envelopes, aggregated into a persistent multi-project dashboard on mosaic. Use when asked to assess a repo's reliability, maturity, commit/PR patterns, or how fragile a project is.
-version: 3.0.0
-kind: pipeline
+version: 3.0.1
+kind: data
 triggers:
   - "analyze this repo"
   - "repo reliability report"
@@ -12,7 +12,7 @@ triggers:
 intent: analysis
 config_dir: ~/.config/skill-config/repo-reliability
 created_at: 2026-07-28
-updated_at: 2026-07-30
+updated_at: 2027-01-02
 guardrails:
   - Read-only against the analyzed repository — never modify, commit, or push to it
   - Forge (GitHub) pointers need an authenticated gh CLI; when unavailable, skip them gracefully and still deliver the git-only report — never block on forge access
