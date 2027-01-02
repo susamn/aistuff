@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# run.sh — pr-review data-app runner.
-# Modes: fetch | persist-chunk | set-verdict | summary
-# stdout: data only (tab-separated or one-line-per-record). stderr: diagnostics.
-# exit 0 ok · 1 refused (bad input / validation) · 2 cannot run (missing dep)
+# run.sh — pr-review data-app runner (fetch, persist-chunk, set-verdict, rebuild-manifest, summary).
+# Needed so deterministic PR diff fetching, chunking, validation, and mosaic artifact persistence stay in code.
+#
+# Usage:
+#   run.sh fetch <PR_URL> [-s <story_file>] [--pr-json <file> --diff <file>]
+#   run.sh persist-chunk <review_id> <chunk_n> <findings_file>
+#   run.sh set-verdict <review_id> <APPROVE|REQUEST_CHANGES|NEEDS_DISCUSSION>
+#   run.sh rebuild-manifest
+#   run.sh summary [review_id]
+#   run.sh -h | --help
+#
+# Dependencies:
+#   Required: bash, jq, awk, mktemp, mv, find, sed, date
+#   Optional: gh (required for live GitHub PRs; bypassed with --pr-json + --diff)
+#
+# Exit codes:
+#   0  success
+#   1  refused (bad input / schema validation failed)
+#   2  could not run (missing dependency or bad usage)
 set -euo pipefail
 
 SKILL_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
-CONFIG_DIR="$HOME/.config/skill-config/pr-review"
-CONFIG_FILE="$CONFIG_DIR/skill.properties"
-
-# mosaic's fixed, install-independent staging paths — see
-# skill-creator/references/data-app-skills.md. Never a path relative to
-# wherever mosaic itself happens to be installed on this machine.
-MOSAIC_APPS_ROOT="${MOSAIC_APPS_DIR:-$HOME/.local/share/mosaic/apps}"
 MOSAIC_DATA_ROOT="${MOSAIC_DATA_HOME:-$HOME/.local/share/mosaic/data}"
 DATA_HOME="$MOSAIC_DATA_ROOT/pr-review"
 MANIFEST="$DATA_HOME/manifest.json"
@@ -26,36 +34,96 @@ warn()    { echo -e "${YELLOW}${BOLD}[warn]${RESET}  $*" >&2; }
 die()     { echo -e "${RED}${BOLD}[error]${RESET} $1" >&2; exit "${2:-1}"; }
 now()     { date -u +"%Y-%m-%dT%H:%M:%SZ"; }
 
-command -v jq >/dev/null 2>&1 || die "'jq' is not installed." 2
+show_help() {
+  # Print the header documentation block at the top of this script.
+  sed -n '2,/^set -euo/ { /^set -euo/d; s/^# \{0,1\}//; p; }' "$0"
+}
 
-# ── onboard into mosaic (idempotent; gated on config so it's cheap after the
-#    first run) ────────────────────────────────────────────────────────────
-mkdir -p "$DATA_HOME"
-[[ -f "$MANIFEST" ]] || echo '{"schema":1,"datasets":[]}' > "$MANIFEST"
-if [[ ! -f "$CONFIG_FILE" ]]; then
-  mkdir -p "$CONFIG_DIR"
-  cat > "$CONFIG_FILE" <<'EOF'
-# pr-review configuration
-# mosaic_onboarded: set once webapp/ has been symlinked into mosaic's apps
-# staging dir and webapp/data into mosaic's central data dir — skip re-doing
-# it every run once true (re-running is harmless, just unnecessary)
-mosaic_onboarded=false
-EOF
-fi
-prop() { grep -E "^$1=" "$CONFIG_FILE" | tail -1 | cut -d= -f2- || true; }
-if [[ "$(prop mosaic_onboarded)" != "true" ]]; then
-  mkdir -p "$MOSAIC_APPS_ROOT"
-  ln -sfn "$SKILL_DIR/webapp" "$MOSAIC_APPS_ROOT/pr-review"
-  ln -sfn "$DATA_HOME" "$SKILL_DIR/webapp/data"
-  if grep -q '^mosaic_onboarded=' "$CONFIG_FILE"; then
-    sed -i 's/^mosaic_onboarded=.*/mosaic_onboarded=true/' "$CONFIG_FILE"
-  else
-    echo "mosaic_onboarded=true" >> "$CONFIG_FILE"
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "required binary '$1' is not installed or not in PATH." 2
+}
+
+ACTIVE_TMP=""
+cleanup_tmp() {
+  if [[ -n "$ACTIVE_TMP" && -f "$ACTIVE_TMP" ]]; then
+    rm -f "$ACTIVE_TMP"
   fi
-  info "Onboarded into mosaic: apps/pr-review -> $SKILL_DIR/webapp"
+}
+trap cleanup_tmp EXIT INT TERM
+
+# Write stdin atomically via temp file on the same filesystem so crashes never leave half-written JSON.
+atomic_write() {
+  local dest="$1"
+  mkdir -p "$(dirname "$dest")"
+  ACTIVE_TMP="$(mktemp "$(dirname "$dest")/.tmp.XXXXXX")"
+  cat > "$ACTIVE_TMP"
+  mv "$ACTIVE_TMP" "$dest"
+  ACTIVE_TMP=""
+}
+
+validate_review_id() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "invalid review_id '$1' (expected ^[a-z0-9][a-z0-9_-]*$)" 1
+}
+
+validate_chunk_n() {
+  [[ "$1" =~ ^[1-9][0-9]*$ ]] || die "invalid chunk number '$1' (expected positive integer)" 1
+}
+
+# Rebuild manifest.json from all existing review directories on disk.
+# Automatically prunes any reviews deleted via mosaic DELETE.
+rebuild_manifest() {
+  mkdir -p "$DATA_HOME"
+  shopt -s nullglob
+  local entries=()
+  for meta_file in "$DATA_HOME"/*/meta.json; do
+    local rev_dir
+    rev_dir="$(dirname "$meta_file")"
+    local must=0 should=0 sugg=0
+    local chunks=("$rev_dir"/chunk_*.json)
+    if [[ ${#chunks[@]} -gt 0 ]]; then
+      must="$(jq -s '[.[].findings[] | select(.severity=="must-fix")] | length' "${chunks[@]}")"
+      should="$(jq -s '[.[].findings[] | select(.severity=="should-fix")] | length' "${chunks[@]}")"
+      sugg="$(jq -s '[.[].findings[] | select(.severity=="suggestion")] | length' "${chunks[@]}")"
+    fi
+    entries+=("$(jq --argjson must "$must" --argjson should "$should" --argjson sugg "$sugg" '{
+      id: .review_id,
+      generated_at: .created_at,
+      schema_version: (.schema // 1),
+      tier: "hot",
+      repo: .repo,
+      pr_number: .pr_number,
+      title: .title,
+      author: .author,
+      status: .status,
+      verdict: .verdict,
+      must_fix: $must,
+      should_fix: $should,
+      suggestions: $sugg,
+      updated_at: .updated_at
+    }' "$meta_file")")
+  done
+
+  if [[ ${#entries[@]} -eq 0 ]]; then
+    jq -n '{schema: 1, datasets: []}' | atomic_write "$MANIFEST"
+  else
+    printf '%s\n' "${entries[@]}" \
+      | jq -s '{schema: 1, datasets: (sort_by(.updated_at) | reverse)}' \
+      | atomic_write "$MANIFEST"
+  fi
+}
+
+if [[ $# -lt 1 ]]; then
+  show_help >&2
+  exit 2
 fi
 
-MODE="${1:-}"; shift || true
+case "$1" in
+  -h|--help) show_help; exit 0 ;;
+esac
+
+need jq
+MODE="$1"; shift
+
 CATEGORIES='["correctness","code-quality","security","performance","resource-leak","concurrency","test-coverage","maintainability","dependency"]'
 SEVERITIES='["must-fix","should-fix","suggestion"]'
 SIDES='["LEFT","RIGHT"]'
@@ -64,22 +132,23 @@ case "$MODE" in
 
 # ── fetch ─────────────────────────────────────────────────────────────────
 fetch)
+  need awk
   usage_fetch() {
     cat >&2 <<'EOF'
 usage: run.sh fetch <PR_URL> [-s <story_file>] [--pr-json <file> --diff <file>]
   --pr-json/--diff bypass gh entirely (fixture/offline testing); both required together.
 EOF
-    exit 1
+    exit 2
   }
 
   STORY_FILE=""; FIXTURE_JSON=""; FIXTURE_DIFF=""; PR_URL=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -s) STORY_FILE="${2:-}"; shift 2 ;;
-      --pr-json) FIXTURE_JSON="${2:-}"; shift 2 ;;
-      --diff) FIXTURE_DIFF="${2:-}"; shift 2 ;;
+      -s)        [[ $# -ge 2 ]] || die "-s requires a file path" 2; STORY_FILE="$2"; shift 2 ;;
+      --pr-json) [[ $# -ge 2 ]] || die "--pr-json requires a file path" 2; FIXTURE_JSON="$2"; shift 2 ;;
+      --diff)    [[ $# -ge 2 ]] || die "--diff requires a file path" 2; FIXTURE_DIFF="$2"; shift 2 ;;
       -h|--help) usage_fetch ;;
-      *) [[ -z "$PR_URL" ]] && PR_URL="$1" || die "unexpected argument: $1"; shift ;;
+      *) [[ -z "$PR_URL" ]] && PR_URL="$1" || die "unexpected argument: $1" 2; shift ;;
     esac
   done
   [[ -n "$PR_URL" ]] || usage_fetch
@@ -89,14 +158,16 @@ EOF
     [[ -f "$FIXTURE_JSON" ]] || die "fixture PR json not found: $FIXTURE_JSON"
     [[ -f "$FIXTURE_DIFF" ]] || die "fixture diff not found: $FIXTURE_DIFF"
   else
-    command -v gh >/dev/null 2>&1 || die "'gh' (GitHub CLI) is not installed. https://cli.github.com" 2
+    need gh
   fi
 
   PR_URL_CLEAN="${PR_URL#https://}"; PR_URL_CLEAN="${PR_URL_CLEAN#http://}"
+  PR_URL_CLEAN="${PR_URL_CLEAN%%[?#]*}"
   IFS='/' read -ra URL_PARTS <<< "$PR_URL_CLEAN"
   [[ ${#URL_PARTS[@]} -ge 5 && "${URL_PARTS[3]}" == "pull" ]] \
     || die "Could not parse PR URL. Expected: https://github.com/owner/repo/pull/NUMBER"
   OWNER="${URL_PARTS[1]}"; REPO="${URL_PARTS[2]}"; PR_NUMBER="${URL_PARTS[4]}"
+  [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || die "PR number is not numeric: '$PR_NUMBER'"
   REPO_SLUG="${OWNER}/${REPO}"
   REVIEW_ID="$(printf '%s' "${OWNER}_${REPO}_${PR_NUMBER}" | tr -c 'a-zA-Z0-9_' '-' | tr '[:upper:]' '[:lower:]')"
 
@@ -159,21 +230,25 @@ EOF
   TIMESTAMP="$(now)"
   CREATED_AT="$TIMESTAMP"
   [[ -f "$META_DIR/meta.json" ]] && CREATED_AT="$(jq -r '.created_at' "$META_DIR/meta.json")"
-  rm -f "$META_DIR"/chunk_*.json  # re-fetching a PR invalidates any prior per-chunk reviews
+  rm -f "$META_DIR"/chunk_*.json
 
-  # Write a diff-only stub for every chunk immediately, not just the ones
-  # that have been reviewed — so a large PR's pages are all browsable while
-  # review is still in progress. persist-chunk fills in findings later on
-  # top of the same file. files[] is derived mechanically here (total
-  # operation), not left for the agent to report.
   info "Writing ${CHUNK_COUNT} chunk stub(s) …"
   N=1
   while [[ -f "$SCRATCH_DIR/chunk_${N}.diff" ]]; do
-    CHUNK_FILES=$(grep -Eo '^diff --git a/.* b/.*' "$SCRATCH_DIR/chunk_${N}.diff" \
-      | sed -e 's|^diff --git a/||' -e 's| b/.*||' | jq -R . | jq -sc .)
+    # Extract b/<new> path (fallback to a/<old> when deleted) to match app.js parseDiff().
+    CHUNK_FILES=$(awk '/^diff --git a\// {
+      line = $0
+      sub(/^diff --git a\//, "", line)
+      idx = index(line, " b/")
+      if (idx > 0) {
+        oldp = substr(line, 1, idx - 1)
+        newp = substr(line, idx + 3)
+        print (newp != "/dev/null" ? newp : oldp)
+      }
+    }' "$SCRATCH_DIR/chunk_${N}.diff" | jq -R . | jq -sc .)
     jq -n --argjson chunk "$N" --arg diff "$(cat "$SCRATCH_DIR/chunk_${N}.diff")" --argjson files "$CHUNK_FILES" \
       '{schema: 1, chunk: $chunk, files: $files, diff: $diff, findings: [], reviewed: false, reviewed_at: null}' \
-      > "$META_DIR/chunk_${N}.json"
+      | atomic_write "$META_DIR/chunk_${N}.json"
     N=$((N+1))
   done
 
@@ -194,18 +269,9 @@ EOF
       chunk_count: $chunk_count, chunks_reviewed: 0,
       status: "pending_review", verdict: null,
       created_at: $created_at, updated_at: $updated_at}' \
-    > "$META_DIR/meta.json"
+    | atomic_write "$META_DIR/meta.json"
 
-  jq --argjson entry "$(jq -n \
-      --arg id "$REVIEW_ID" --arg generated_at "$TIMESTAMP" --arg repo "$REPO_SLUG" \
-      --argjson pr_number "$PR_NUMBER" --arg title "$PR_TITLE" --arg author "$PR_AUTHOR" \
-      --arg updated_at "$TIMESTAMP" \
-      '{id: $id, generated_at: $generated_at, schema_version: 1, tier: "hot",
-        repo: $repo, pr_number: $pr_number, title: $title, author: $author,
-        status: "pending_review", verdict: null, must_fix: 0, should_fix: 0, suggestions: 0,
-        updated_at: $updated_at}')" \
-    '.datasets = ([.datasets[] | select(.id != $entry.id)] + [$entry])' \
-    "$MANIFEST" > "$MANIFEST.tmp" && mv "$MANIFEST.tmp" "$MANIFEST"
+  rebuild_manifest
 
   success "Review ${REVIEW_ID}: ${CHUNK_COUNT} chunk(s) ready in ${SCRATCH_DIR}"
   printf 'review_id\t%s\nscratch_dir\t%s\nchunks\t%s\nmeta\t%s\n' \
@@ -216,7 +282,9 @@ EOF
 persist-chunk)
   REVIEW_ID="${1:-}"; CHUNK_N="${2:-}"; FINDINGS_FILE="${3:-}"
   [[ -n "$REVIEW_ID" && -n "$CHUNK_N" && -n "$FINDINGS_FILE" ]] \
-    || die "usage: run.sh persist-chunk <review_id> <chunk_n> <findings_file>"
+    || die "usage: run.sh persist-chunk <review_id> <chunk_n> <findings_file>" 2
+  validate_review_id "$REVIEW_ID"
+  validate_chunk_n "$CHUNK_N"
   META_DIR="$DATA_HOME/$REVIEW_ID"
   META_FILE="$META_DIR/meta.json"
   CHUNK_FILE="$META_DIR/chunk_${CHUNK_N}.json"
@@ -240,7 +308,7 @@ persist-chunk)
   TIMESTAMP="$(now)"
   jq --slurpfile findings_doc "$FINDINGS_FILE" --arg reviewed_at "$TIMESTAMP" \
     '.findings = $findings_doc[0].findings | .reviewed = true | .reviewed_at = $reviewed_at' \
-    "$CHUNK_FILE" > "$CHUNK_FILE.tmp" && mv "$CHUNK_FILE.tmp" "$CHUNK_FILE"
+    "$CHUNK_FILE" | atomic_write "$CHUNK_FILE"
   info "Persisted chunk $CHUNK_N for $REVIEW_ID"
 
   CHUNK_COUNT=$(jq -r '.chunk_count' "$META_FILE")
@@ -250,17 +318,9 @@ persist-chunk)
 
   jq --argjson n "$CHUNKS_REVIEWED" --arg status "$STATUS" --arg updated_at "$TIMESTAMP" \
     '.chunks_reviewed = $n | .status = $status | .updated_at = $updated_at' \
-    "$META_FILE" > "$META_FILE.tmp" && mv "$META_FILE.tmp" "$META_FILE"
+    "$META_FILE" | atomic_write "$META_FILE"
 
-  MUST_FIX=$(jq -s '[.[].findings[] | select(.severity=="must-fix")] | length' "$META_DIR"/chunk_*.json)
-  SHOULD_FIX=$(jq -s '[.[].findings[] | select(.severity=="should-fix")] | length' "$META_DIR"/chunk_*.json)
-  SUGGESTIONS=$(jq -s '[.[].findings[] | select(.severity=="suggestion")] | length' "$META_DIR"/chunk_*.json)
-  jq --arg id "$REVIEW_ID" --arg status "$STATUS" --arg updated_at "$TIMESTAMP" \
-     --argjson must "$MUST_FIX" --argjson should "$SHOULD_FIX" --argjson sugg "$SUGGESTIONS" \
-    '.datasets |= map(if .id == $id then
-        .status = $status | .must_fix = $must | .should_fix = $should | .suggestions = $sugg | .updated_at = $updated_at
-      else . end)' \
-    "$MANIFEST" > "$MANIFEST.tmp" && mv "$MANIFEST.tmp" "$MANIFEST"
+  rebuild_manifest
 
   FINDINGS_N=$(jq '.findings | length' "$META_DIR/chunk_${CHUNK_N}.json")
   printf 'chunk\t%s\nstatus\t%s\nchunks_reviewed\t%s/%s\nfindings\t%s\n' \
@@ -271,7 +331,8 @@ persist-chunk)
 set-verdict)
   REVIEW_ID="${1:-}"; VERDICT="${2:-}"
   [[ -n "$REVIEW_ID" && -n "$VERDICT" ]] \
-    || die "usage: run.sh set-verdict <review_id> <APPROVE|REQUEST_CHANGES|NEEDS_DISCUSSION>"
+    || die "usage: run.sh set-verdict <review_id> <APPROVE|REQUEST_CHANGES|NEEDS_DISCUSSION>" 2
+  validate_review_id "$REVIEW_ID"
   case "$VERDICT" in APPROVE|REQUEST_CHANGES|NEEDS_DISCUSSION) ;; *) die "invalid verdict: $VERDICT" ;; esac
   META_FILE="$DATA_HOME/$REVIEW_ID/meta.json"
   [[ -f "$META_FILE" ]] || die "no such review: $REVIEW_ID"
@@ -282,24 +343,37 @@ set-verdict)
 
   TIMESTAMP="$(now)"
   jq --arg v "$VERDICT" --arg updated_at "$TIMESTAMP" '.verdict = $v | .status = "reviewed" | .updated_at = $updated_at' \
-    "$META_FILE" > "$META_FILE.tmp" && mv "$META_FILE.tmp" "$META_FILE"
-  jq --arg id "$REVIEW_ID" --arg v "$VERDICT" --arg updated_at "$TIMESTAMP" \
-    '.datasets |= map(if .id == $id then .verdict = $v | .status = "reviewed" | .updated_at = $updated_at else . end)' \
-    "$MANIFEST" > "$MANIFEST.tmp" && mv "$MANIFEST.tmp" "$MANIFEST"
+    "$META_FILE" | atomic_write "$META_FILE"
+
+  rebuild_manifest
 
   success "Review $REVIEW_ID: verdict $VERDICT"
   printf 'status\treviewed\nverdict\t%s\n<artifact>\t%s\n' "$VERDICT" "$META_FILE"
   ;;
 
-# ── summary (mandatory script→agent projection) ──────────────────────────
+# ── rebuild-manifest ──────────────────────────────────────────────────────
+rebuild-manifest)
+  rebuild_manifest
+  echo "$MANIFEST"
+  ;;
+
+# ── summary (read-only script→agent projection; never touches DATA_HOME) ──
 summary)
   REVIEW_ID="${1:-}"
   if [[ -z "$REVIEW_ID" ]]; then
-    jq -r '.datasets | sort_by(.updated_at) | reverse | .[] |
-      "\(.id)\t\(.status)\t\(.verdict // "pending")\t\(.must_fix) must-fix, \(.should_fix) should-fix, \(.suggestions) suggestions\t\(.repo)#\(.pr_number) \(.title)"' \
-      "$MANIFEST"
+    if [[ -f "$MANIFEST" ]]; then
+      # Filter out any review whose folder was deleted via browser DELETE.
+      while IFS=$'\t' read -r rid line; do
+        [[ -f "$DATA_HOME/$rid/meta.json" ]] && printf '%s\n' "$line"
+      done < <(jq -r '.datasets | sort_by(.updated_at) | reverse | .[] |
+        "\(.id)\t\(.id)\t\(.status)\t\(.verdict // "pending")\t\(.must_fix) must-fix, \(.should_fix) should-fix, \(.suggestions) suggestions\t\(.repo)#\(.pr_number) \(.title)"' \
+        "$MANIFEST")
+    else
+      info "No reviews yet."
+    fi
     echo "<artifact>: $MANIFEST"
   else
+    validate_review_id "$REVIEW_ID"
     META_DIR="$DATA_HOME/$REVIEW_ID"
     [[ -d "$META_DIR" ]] || die "no such review: $REVIEW_ID"
     if compgen -G "$META_DIR/chunk_*.json" > /dev/null; then
@@ -310,5 +384,7 @@ summary)
   fi
   ;;
 
-*) die "usage: run.sh <fetch|persist-chunk|set-verdict|summary> ... (mode was: '${MODE}')" ;;
+*)
+  show_help >&2
+  exit 2 ;;
 esac

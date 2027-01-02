@@ -12,7 +12,7 @@ function verdictClass(v) { return v === "APPROVE" ? "healthy" : v === "REQUEST_C
 function statusClass(s) { return s === "reviewed" ? "healthy" : (s === "in_progress" || s === "awaiting_verdict") ? "warning" : "unknown"; }
 
 async function fetchJSON(path) {
-  try { const r = await fetch(path); return r.ok ? await r.json() : null; }
+  try { const r = await fetch(path, { cache: "no-store" }); return r.ok ? await r.json() : null; }
   catch (e) { return null; }
 }
 
@@ -24,7 +24,9 @@ function parseDiff(text) {
   const hunkRe = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
   const files = [];
   let cur = null, hunk = null, oldN = 0, newN = 0;
-  for (const raw of text.split("\n")) {
+  // Strip single trailing newline so the final file doesn't get a phantom blank context row.
+  const lines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : text.split("\n");
+  for (const raw of lines) {
     let m;
     if ((m = fileHeaderRe.exec(raw))) {
       cur = { oldPath: m[1], newPath: m[2], path: m[2] !== "/dev/null" ? m[2] : m[1], binary: false, hunks: [] };
@@ -73,12 +75,15 @@ function worstSeverity(hits) {
   return "suggestion";
 }
 function commentMarker(file, side, line, findingsIdx) {
-  if (line == null) return "";
+  if (line == null) return { html: "", count: 0 };
   const hits = findingsIdx[`${file.path}|${side}|${line}`];
-  if (!hits) return "";
+  if (!hits) return { html: "", count: 0 };
   const id = MARKER_ID++;
   MARKER_STORE[id] = hits;
-  return `<span class="finding-marker sev-${sevClass(worstSeverity(hits))}" data-marker-id="${id}" title="${hits.length} finding(s) — click to view">${hits.length}</span>`;
+  return {
+    html: `<span class="finding-marker sev-${sevClass(worstSeverity(hits))}" data-marker-id="${id}" title="${hits.length} finding(s) — click to view">${hits.length}</span>`,
+    count: hits.length,
+  };
 }
 
 function renderFileDiff(file, findingsIdx) {
@@ -90,24 +95,23 @@ function renderFileDiff(file, findingsIdx) {
   file.hunks.forEach(hunk => {
     rowsHtml += `<tr class="hunk-row"><td colspan="4">@@ -${hunk.oldStart} +${hunk.newStart} @@ ${esc(hunk.header)}</td></tr>`;
     hunk.rows.forEach(row => {
-      const oldMarker = commentMarker(file, "LEFT", row.oldLine, findingsIdx);
-      const newMarker = commentMarker(file, "RIGHT", row.newLine, findingsIdx);
-      if (oldMarker) findingCount++;
-      if (newMarker) findingCount++;
+      const oldM = commentMarker(file, "LEFT", row.oldLine, findingsIdx);
+      const newM = commentMarker(file, "RIGHT", row.newLine, findingsIdx);
+      findingCount += oldM.count + newM.count;
       if (row.type === "add") {
         rowsHtml += `<tr class="add-row">
           <td class="ln old"></td><td class="code old"></td>
-          <td class="ln new">${row.newLine}</td><td class="code new">${esc(row.content)}${newMarker}</td>
+          <td class="ln new">${row.newLine}</td><td class="code new">${esc(row.content)}${newM.html}</td>
         </tr>`;
       } else if (row.type === "del") {
         rowsHtml += `<tr class="del-row">
-          <td class="ln old">${row.oldLine}</td><td class="code old">${esc(row.content)}${oldMarker}</td>
+          <td class="ln old">${row.oldLine}</td><td class="code old">${esc(row.content)}${oldM.html}</td>
           <td class="ln new"></td><td class="code new"></td>
         </tr>`;
       } else {
         rowsHtml += `<tr class="ctx-row">
-          <td class="ln old">${row.oldLine}</td><td class="code old">${esc(row.content)}${oldMarker}</td>
-          <td class="ln new">${row.newLine}</td><td class="code new">${esc(row.content)}${newMarker}</td>
+          <td class="ln old">${row.oldLine}</td><td class="code old">${esc(row.content)}${oldM.html}</td>
+          <td class="ln new">${row.newLine}</td><td class="code new">${esc(row.content)}${newM.html}</td>
         </tr>`;
       }
     });
@@ -164,13 +168,11 @@ document.addEventListener("click", e => { if (!popup.contains(e.target)) closePo
 document.addEventListener("keydown", e => { if (e.key === "Escape") closePopup(); });
 
 // Deletes go straight through mosaic's generic per-item route — each review
-// is a whole sub-directory (data/<id>/), deleted recursively in one call. No
-// write-back to manifest.json (mosaic has no write endpoint, by design);
-// renderDetail() already shows "Review not found" for a manifest entry whose
-// data 404s, so a stale reference left behind by a delete is harmless and
-// self-heals on next full reload.
+// is a sub-directory (data/<id>/), deleted recursively in one call. loadData()
+// filters out entries whose data/<id>/meta.json 404s so deleted reviews never
+// reappear on reload, and run.sh rebuilds manifest.json from remaining dirs.
 async function deleteReview(id) {
-  const res = await fetch(`data/${id}`, { method: "DELETE" });
+  const res = await fetch(`data/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!res.ok) throw new Error(`delete failed (${res.status})`);
 }
 
@@ -251,7 +253,7 @@ async function renderDetail(id, page) {
   crumb.onclick = () => { view = { name: "list" }; render(); };
   app.innerHTML = `<div class="empty">Loading…</div>`;
 
-  const meta = await fetchJSON(`data/${id}/meta.json`);
+  const meta = await fetchJSON(`data/${encodeURIComponent(id)}/meta.json`);
   if (!meta) { app.innerHTML = `<div class="empty">Review not found.</div>`; return; }
   page = Math.min(Math.max(1, page || 1), Math.max(1, meta.chunk_count));
   view = { name: "detail", id, page };
@@ -314,7 +316,7 @@ async function renderChunkPage(mount, id, page) {
   closePopup();
   MARKER_STORE = {}; MARKER_ID = 0;
   mount.innerHTML = `<div class="empty">Loading chunk ${page}…</div>`;
-  const chunk = await fetchJSON(`data/${id}/chunk_${page}.json`);
+  const chunk = await fetchJSON(`data/${encodeURIComponent(id)}/chunk_${page}.json`);
   mount.innerHTML = "";
   if (!chunk) { mount.innerHTML = `<div class="empty">Chunk ${page} not available yet.</div>`; return; }
   if (!chunk.reviewed) {
@@ -327,7 +329,14 @@ async function renderChunkPage(mount, id, page) {
 function render() { view.name === "list" ? renderList() : renderDetail(view.id, view.page); }
 
 async function loadData() {
-  MANIFEST = (await fetchJSON("data/manifest.json")) || { datasets: [] };
+  const raw = (await fetchJSON("data/manifest.json")) || { datasets: [] };
+  const alive = await Promise.all(
+    (raw.datasets || []).map(async d => {
+      const exists = await fetchJSON(`data/${encodeURIComponent(d.id)}/meta.json`);
+      return exists ? d : null; // skips reviews deleted via mosaic DELETE before next run.sh
+    })
+  );
+  MANIFEST = { ...raw, datasets: alive.filter(Boolean) };
   render();
 }
 loadData();

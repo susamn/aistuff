@@ -1,4 +1,5 @@
 :root {
+  --page-max: 100%; /* full-width for side-by-side diffs */
   --bg: #f5f4f0; --card: #ffffff; --ink: #1c1c1a; --muted: #6b6a64;
   --line: #e2e0d8; --accent: #4f5d95;
   --healthy: #2e8f63; --healthy-bg: #e2f2ea;
@@ -24,7 +25,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, sans-serif; padding: 24px; }
-.wrap { max-width: 1100px; margin: 0 auto; }
+.wrap { width: 100%; max-width: var(--page-max); margin: 0 auto; }
 header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
 h1 { font-size: 21px; font-weight: 600; }
 h1 span { color: var(--muted); font-weight: 400; }
@@ -115,7 +116,13 @@ h1 span { color: var(--muted); font-weight: 400; }
 }
 .diff-table col.ln { width: 48px; }
 .diff-table col.code { width: auto; }
-.diff-table td { padding: 1px 8px; white-space: pre-wrap; word-break: break-all; vertical-align: top; }
+.diff-table th {
+  text-align: left; font-family: system-ui, sans-serif; font-size: 12px; font-weight: 600;
+  color: var(--muted); background: var(--bg); padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.diff-table th:first-child { border-right: 1px solid var(--line); }
+.diff-table td { padding: 1px 8px; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
 .diff-table td.ln { color: var(--muted); text-align: right; user-select: none; border-right: 1px solid var(--line); }
 .diff-table td.code.old { border-right: 1px solid var(--line); }
 .hunk-row td { background: var(--bg); color: var(--muted); padding: 4px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
