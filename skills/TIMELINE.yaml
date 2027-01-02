@@ -153,7 +153,18 @@ categories:
           - "design indexed TUI"
 
   - category: productivity
-    skills: []
+    skills:
+      - name: grilling
+        kind: guidance
+        intent:
+          - planning
+        triggers:
+          - "grill me"
+          - "stress-test this idea"
+          - "lets brainstorm on an idea"
+          - "lets plan an idea"
+          - "lets plan a project"
+          - "I have an idea"
 
   - category: meta
     skills:
@@ -280,6 +291,9 @@ categories:
           - "register systemd service"
 
   - category: in-progress
+    skills: []
+
+  - category: deprecated
     skills:
       - name: brainstorming
         kind: guidance
@@ -291,8 +305,6 @@ categories:
           - "lets think about an idea"
           - "I have an idea"
 
-  - category: deprecated
-    skills:
       - name: model-usage
         kind: pipeline
         intent: metrics
