@@ -15,10 +15,12 @@ shared JS file to import. Paste the pattern into the new skill's own
 ## Shared theme & controls (CSS)
 
 The variable *names* are what's shared (a 4-band severity scale plus accent
-color); the hex values are each skill's own choice.
+color and `--page-max`); set `--page-max` to match the user's chosen layout
+width (`100%` for full-width, or `1100px` for a focused reading column).
 
 ```css
 :root {
+  --page-max: 100%; /* set per app intent: 100% (full-width) or 1100px (focused) */
   --bg: #f5f4f0; --card: #ffffff; --ink: #1c1c1a; --muted: #6b6a64;
   --line: #e2e0d8; --accent: #4f5d95;
   --healthy: #2e8f63; --healthy-bg: #e2f2ea;
@@ -38,7 +40,7 @@ color); the hex values are each skill's own choice.
 }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, sans-serif; padding: 24px; }
-.wrap { max-width: 1100px; margin: 0 auto; }
+.wrap { width: 100%; max-width: var(--page-max); margin: 0 auto; }
 header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
 h1 { font-size: 21px; font-weight: 600; }
 h1 span { color: var(--muted); font-weight: 400; }
@@ -93,12 +95,12 @@ let SELECTED = new Set(); // dataset ids currently checked for bulk delete
 const app = document.getElementById("app");
 
 async function fetchJSON(path) {
-  try { const r = await fetch(path); return r.ok ? await r.json() : null; }
+  try { const r = await fetch(path, { cache: "no-store" }); return r.ok ? await r.json() : null; }
   catch (e) { return null; }
 }
 
 async function deleteDataset(id) {
-  const res = await fetch(`data/${id}.json`, { method: "DELETE" });
+  const res = await fetch(`data/${encodeURIComponent(id)}.json`, { method: "DELETE" });
   if (!res.ok) throw new Error(`delete failed (${res.status})`);
 }
 
@@ -170,7 +172,16 @@ function renderList() {
 }
 
 async function loadData() {
-  MANIFEST = (await fetchJSON("data/manifest.json")) || { datasets: [] };
+  const raw = (await fetchJSON("data/manifest.json")) || { datasets: [] };
+  const alive = await Promise.all(
+    (raw.datasets || []).map(async d => {
+      try {
+        const r = await fetch(`data/${encodeURIComponent(d.id)}.json`, { cache: "no-store" });
+        return r.ok ? d : null; // skips 404s for items deleted via DELETE before next script run
+      } catch { return null; }
+    })
+  );
+  MANIFEST = { ...raw, datasets: alive.filter(Boolean) };
   renderList();
 }
 loadData();

@@ -1,29 +1,20 @@
 # Create a New Data-App Skill — Example Prompts
 
-For a brand-new pipeline/hybrid skill that should have a live mosaic
-dashboard from day one, not just a report file. Load skill-creator first —
-it reads `references/data-app-skills.md` when this applies.
+For a brand-new non-guidance skill with a live mosaic dashboard from day one. Load `skill-creator` first — it reads `references/data-app-skills.md` and asks for page width (`Full-width | Focused | Hybrid`) and UI shape before scaffolding.
 
-- "Create a new skill that tracks `<X>` and shows it on mosaic."
-- "Scaffold a data-app skill called `<name>` — kind pipeline, with a webapp."
-- "I want a live mosaic dashboard for `<idea>`, not just a report file."
-- "Add a webapp/ to the existing `<skill-name>` skill so it shows up on mosaic."
+- "Create a new skill that tracks `<X>` and shows it on mosaic (full-width)."
+- "Scaffold a data-app skill called `<name>` in `<bucket>` with `--kind data --webapp`."
+- "I want a live full-width mosaic card board for `<idea>`."
+- "Add a `webapp/` to the existing `<skill-name>` skill so it shows up on mosaic."
 
-Scaffold command (generates `webapp/app.json` + `webapp/static/{index.html,
-js/app.js,css/style.css}`; refuses with `--kind guidance`):
+Scaffold command (refuses `--kind guidance`):
 
 ```bash
-~/dotfiles/workspace/aistuff/skills/skill-creator/scripts/scaffold.sh <name> --kind pipeline --webapp
+<SKILL_PATH>/scripts/scaffold.sh <name> --category <bucket> --kind <kind> --webapp
 ```
 
-Then follow `references/data-app-skills.md`'s "How to build one": the
-generation script writes straight to `~/.local/share/mosaic/data/<name>/`,
-`webapp/` renders it (any way the skill wants — no shared renderer, no
-enforced layout), onboard with `mkdir -p ~/.local/share/mosaic/apps && ln -sfn
-<skill-path>/webapp ~/.local/share/mosaic/apps/<name>`.
-
-The scaffold already appends a "Steady state, once onboarded to mosaic"
-section to the new skill's own `SKILL.md` — leave it in place. It's what
-tells a future agent invoking this skill that routine runs are data-producing
-only, and that touching `webapp/` or the generation script's logic is a
-separate, explicitly-requested action.
+Then follow `references/data-app-skills.md`:
+- Generation script writes directly to `~/.local/share/mosaic/data/<name>/`.
+- `webapp/static/` renders it using the chosen page width (`--page-max`) and includes `<a href="/mosaic/" class="home-link">← mosaic</a>`.
+- `do-stow.sh` automatically onboards `webapp/` into `~/.local/share/mosaic/apps/<name>` on deploy.
+- Keep the scaffolded `Steady state` section in `SKILL.md` so future routine runs only write data.

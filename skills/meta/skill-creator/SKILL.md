@@ -1,7 +1,7 @@
 ---
 name: skill-creator
 description: Create and scaffold agent skills following the canonical template and house conventions. Use when creating a new skill or restructuring an existing skill.
-version: 3.1.0
+version: 3.2.0
 kind: meta
 intent:
   - generation
@@ -68,7 +68,9 @@ Optional config: `~/.config/skill-config/skill-creator/skill.properties` (`defau
 2. **Scope**
    - Gather concrete usage examples and trigger phrases.
    - For scripted skills, name the exact runtime input and the decision its output supports.
-   - Ask whether a live mosaic dashboard is needed (`references/data-app-skills.md`).
+   - Ask whether a live mosaic dashboard is needed (`references/data-app-skills.md`). If yes, ask:
+     - **Page width** (by app intent — never default blindly to a narrow column): `Full-width` (`100%`), `Focused` (centered ~960–1100px), or `Hybrid` (full-width shell + centered reading panel).
+     - **UI shape**: list-with-detail (`references/webapp-list-view.md`), card board (`references/webapp-card-board.md`), or custom.
 3. **Scaffold**
    - Run:
      ```bash

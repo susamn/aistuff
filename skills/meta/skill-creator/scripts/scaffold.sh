@@ -197,20 +197,23 @@ DEST="$BUCKET_DIR/$NAME"
 # ── dry-run mode ──────────────────────────────────────────────────────────────
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "$DEST"
-  echo "  SKILL.md"
-  if [[ "$NO_SCRIPTS" -eq 1 ]]; then
-    echo "  references/topic.md"
-  else
-    echo "  references/output.md"
-    echo "  scripts/run.sh"
-    echo "  scripts/thresholds.json"
-  fi
-  if [[ "$WEBAPP" -eq 1 ]]; then
-    echo "  webapp/app.json"
-    echo "  webapp/static/index.html"
-    echo "  webapp/static/js/app.js"
-    echo "  webapp/static/css/style.css"
-  fi
+  {
+    echo "  SKILL.md"
+    if [[ "$NO_SCRIPTS" -eq 1 ]]; then
+      echo "  references/topic.md"
+    else
+      echo "  references/output.md"
+      echo "  scripts/run.sh"
+      echo "  scripts/thresholds.json"
+    fi
+    if [[ "$WEBAPP" -eq 1 ]]; then
+      echo "  references/schema.md"
+      echo "  webapp/app.json"
+      echo "  webapp/static/index.html"
+      echo "  webapp/static/js/app.js"
+      echo "  webapp/static/css/style.css"
+    fi
+  } | LC_ALL=C sort
   echo "— dry-run only; nothing written" >&2
   exit 0
 fi
@@ -282,10 +285,16 @@ Loaded only when the task touches this topic. Rename this file.
 EOF
 else
   mkdir -p "$TMP_DIR/scripts"
+  WEBAPP_RES=""
+  if [[ "$WEBAPP" -eq 1 ]]; then
+    WEBAPP_RES="  - <SKILL_PATH>/webapp/app.json
+  - <SKILL_PATH>/references/schema.md
+"
+  fi
   {
     emit_frontmatter "  - <SKILL_PATH>/scripts/run.sh
   - <SKILL_PATH>/references/output.md
-" "tools:
+${WEBAPP_RES}" "tools:
   - bash
 "
     cat <<EOF
@@ -360,7 +369,123 @@ EOF
 }
 EOF
 
-  cat > "$TMP_DIR/scripts/run.sh" <<'EOF'
+  if [[ "$WEBAPP" -eq 1 ]]; then
+    cat > "$TMP_DIR/scripts/run.sh" <<EOF
+#!/usr/bin/env bash
+# run.sh — Create/validate mosaic data artifacts, rebuild manifest.json, and print summary.
+# Needed so artifacts always land atomically under mosaic's centralized data home.
+#
+# Usage:
+#   run.sh analyze <item-id> <input>   validate & write item JSON + rebuild manifest.json
+#   run.sh rebuild-manifest            rebuild manifest.json from items currently on disk
+#   run.sh summary                     print one-line-per-item digest + manifest path
+#   run.sh verbose <item-id>           print full JSON for one item
+#   run.sh -h | --help
+#
+# Dependencies:
+#   jq (required for JSON validation, manifest building, and summary)
+#
+# Exit codes:
+#   0  success
+#   1  validation / findings
+#   2  could not run (bad args or missing dependency)
+set -euo pipefail
+SKILL_DIR="\$(cd "\$(dirname "\$(readlink -f "\${BASH_SOURCE[0]}")")/.." && pwd)"
+APP_ID="$NAME"
+DATA_DIR="\${MOSAIC_DATA_HOME:-\$HOME/.local/share/mosaic/data}/\$APP_ID"
+ITEMS_DIR="\$DATA_DIR/items"
+MANIFEST="\$DATA_DIR/manifest.json"
+
+show_help() {
+  # Print the header documentation block at the top of this script.
+  sed -n '2,/^set -euo/ { /^set -euo/d; s/^# \\{0,1\\}//; p; }' "\$0"
+}
+
+need() {
+  command -v "\$1" >/dev/null 2>&1 && return 0
+  echo "error: required binary '\$1' is not installed or not in PATH." >&2
+  printf '{"status":"error","reason":"missing required binary: %s","remedy":"install %s"}\n' "\$1" "\$1"
+  exit 2
+}
+
+# Write stdin atomically to target path (temp file on same filesystem + mv).
+atomic_write() {
+  local dest="\$1" tmp
+  mkdir -p "\$(dirname "\$dest")"
+  tmp="\$(mktemp "\$(dirname "\$dest")/.tmp.XXXXXX")"
+  cat > "\$tmp"
+  mv "\$tmp" "\$dest"
+}
+
+# Validate slug so item filenames and mosaic URLs never break or trigger path-traversal 404s.
+validate_item_id() {
+  [[ "\$1" =~ ^[a-z0-9][a-z0-9_-]*\$ ]] && return 0
+  echo "error: item-id must match ^[a-z0-9][a-z0-9_-]*\$: '\$1'" >&2
+  exit 1
+}
+
+rebuild_manifest() {
+  need jq
+  mkdir -p "\$ITEMS_DIR"
+  shopt -s nullglob
+  local files=("\$ITEMS_DIR"/*.json)
+  if [[ \${#files[@]} -eq 0 ]]; then
+    jq -n '{schema: 1, datasets: []}' | atomic_write "\$MANIFEST"
+  else
+    jq -s '{
+      schema: 1,
+      datasets: map({
+        id: .id,
+        generated_at: (.generated_at // ""),
+        schema_version: (.schema // 1),
+        tier: (.tier // "hot")
+      }) | sort_by(.generated_at) | reverse
+    }' "\${files[@]}" | atomic_write "\$MANIFEST"
+  fi
+}
+
+if [[ \$# -lt 1 ]]; then
+  show_help >&2
+  exit 2
+fi
+
+case "\$1" in
+  -h|--help) show_help; exit 0 ;;
+esac
+
+MODE="\$1"; shift
+
+case "\$MODE" in
+  analyze)
+    need jq
+    ITEM_ID="\${1:-}"; [[ -n "\$ITEM_ID" ]] || { show_help >&2; exit 2; }
+    validate_item_id "\$ITEM_ID"
+    # TODO: compute/validate item JSON against references/schema.md ("schema": 1),
+    # then pipe through: atomic_write "\$ITEMS_DIR/\${ITEM_ID}.json" && rebuild_manifest
+    echo "error: analyze mode not implemented yet" >&2
+    exit 2 ;;
+  rebuild-manifest)
+    rebuild_manifest
+    echo "\$MANIFEST" ;;
+  summary)
+    need jq
+    [[ -f "\$MANIFEST" ]] || { echo "No artifacts yet." >&2; echo "<artifact>: \$MANIFEST"; exit 0; }
+    jq -r '.datasets[] | "\(.id)\t\(.tier)\t\(.generated_at)"' "\$MANIFEST"
+    echo "<artifact>: \$MANIFEST" ;;
+  verbose)
+    need jq
+    ITEM_ID="\${1:-}"; [[ -n "\$ITEM_ID" ]] || { show_help >&2; exit 2; }
+    validate_item_id "\$ITEM_ID"
+    ITEM_FILE="\$ITEMS_DIR/\${ITEM_ID}.json"
+    [[ -f "\$ITEM_FILE" ]] || { echo "error: item not found: \$ITEM_FILE" >&2; exit 2; }
+    jq . "\$ITEM_FILE" ;;
+  *)
+    show_help >&2
+    exit 2 ;;
+esac
+EOF
+  else
+    cat > "$TMP_DIR/scripts/run.sh" <<'EOF'
 #!/usr/bin/env bash
 # run.sh — TODO one-line description of what this script does.
 #
@@ -420,6 +545,7 @@ case "$MODE" in
     exit 2 ;;
 esac
 EOF
+  fi
   chmod +x "$TMP_DIR/scripts/run.sh"
   bash -n "$TMP_DIR/scripts/run.sh" || die "generated run.sh failed syntax check" 2
 fi
@@ -427,11 +553,54 @@ fi
 if [[ "$WEBAPP" -eq 1 ]]; then
   cat >> "$TMP_DIR/SKILL.md" <<EOF
 
-## Steady state, once onboarded to mosaic
+## Artifact creation (mosaic)
 
-Once \`webapp/\` is onboarded, routine invocations write data directly to
-\`~/.local/share/mosaic/data/$NAME/\`; mosaic serves it automatically.
-Modifying \`webapp/\` or onboarding symlinks is done only when explicitly asked.
+Artifacts are written to \`\${MOSAIC_DATA_HOME:-\$HOME/.local/share/mosaic/data}/$NAME/\` in 4 steps:
+
+1. Produce data (deterministic via script, or agent judgment written to staging JSON).
+2. Validate item ID (\`^[a-z0-9][a-z0-9_-]*\$\`) and JSON against \`references/schema.md\` (\`"schema": 1\`); write atomically to \`items/<item-id>.json\`.
+3. Rebuild \`manifest.json\` **last** from files on disk in \`items/\` (drops any items deleted via browser \`DELETE\`).
+4. Run \`<SKILL_PATH>/scripts/run.sh summary\` — never open raw JSON artifacts just to summarize.
+
+Read-only modes (\`summary\`, \`verbose\`) must never write to or touch files in the data directory (preserves mosaic's freshness LED).
+
+## Deliver
+
+Open \`http://localhost:47500/mosaic/apps/$NAME/\` (use the \`mosaic\` skill to start the host if not running).
+
+## Steady state (mosaic)
+
+Once \`webapp/\` is deployed via \`do-stow.sh\`, routine invocations write data directly to
+\`~/.local/share/mosaic/data/$NAME/\`; mosaic serves it immediately with no publish step.
+Do not modify \`webapp/\` or script logic during routine runs unless explicitly asked.
+EOF
+
+  cat > "$TMP_DIR/references/schema.md" <<'EOF'
+# Data schema
+
+All persisted JSON under `~/.local/share/mosaic/data/<id>/` carries `"schema": 1`.
+
+## `manifest.json`
+
+Lightweight index loaded by the list view (never load full items upfront):
+
+```json
+{
+  "schema": 1,
+  "datasets": [
+    {
+      "id": "item-id",
+      "generated_at": "YYYY-MM-DDTHH:MM:SSZ",
+      "schema_version": 1,
+      "tier": "hot"
+    }
+  ]
+}
+```
+
+## Per-item file (`items/<item-id>.json`)
+
+TODO: define fields lazily fetched by the detail view (and deletable via mosaic `DELETE`).
 EOF
 
   mkdir -p "$TMP_DIR/webapp/static/js" "$TMP_DIR/webapp/static/css"
@@ -446,24 +615,44 @@ EOF
 EOF
   cat > "$TMP_DIR/webapp/static/index.html" <<'EOF'
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TODO</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<h1>TODO</h1>
+<div class="wrap">
+  <header>
+    <a href="/mosaic/" class="home-link">← mosaic</a>
+    <h1>TODO</h1>
+  </header>
+  <main id="app"></main>
+</div>
 <script src="js/app.js"></script>
 </body>
 </html>
 EOF
   cat > "$TMP_DIR/webapp/static/js/app.js" <<'EOF'
-fetch("data/manifest.json").then((r) => r.json()).then((d) => {
-  console.log(d);
-});
+// Always use relative data paths (no leading slash) + cache: "no-store" so mosaic
+// routing works under /mosaic/apps/<id>/ and reloads never show stale/deleted data.
+fetch("data/manifest.json", { cache: "no-store" })
+  .then((r) => (r.ok ? r.json() : { datasets: [] }))
+  .then((d) => {
+    console.log(d);
+  });
 EOF
   cat > "$TMP_DIR/webapp/static/css/style.css" <<'EOF'
-/* TODO */
+:root {
+  /* Set by app intent (asked during skill creation): 100% (full-width) | 1100px (focused) */
+  --page-max: 100%;
+}
+* { box-sizing: border-box; margin: 0; }
+body { padding: 24px; font: 15px/1.55 system-ui, sans-serif; }
+.wrap { width: 100%; max-width: var(--page-max); margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; }
+.home-link { font-size: 13px; text-decoration: none; }
 EOF
 fi
 
@@ -472,7 +661,7 @@ mv "$TMP_DIR" "$DEST"
 TMP_DIR=""
 
 echo "$DEST"
-find "$DEST" -type f | sort | sed "s|^$DEST/|  |"
+find "$DEST" -type f | sed "s|^$DEST/|  |" | LC_ALL=C sort
 
 cat >&2 <<EOF
 
@@ -483,7 +672,8 @@ next:
 EOF
 if [[ "$WEBAPP" -eq 1 ]]; then
   cat >&2 <<EOF
-  4. fill webapp/app.json + webapp/static/{index.html,js/app.js,css/style.css}
-  5. \$TOOLS_PATH/mosaic/scripts/onboard.sh $DEST/webapp
+  4. set --page-max in webapp/static/css/style.css per app intent (100% | 1100px)
+  5. write generation output directly to ~/.local/share/mosaic/data/$NAME/
+  6. run do-stow.sh (auto-onboards webapp/ into ~/.local/share/mosaic/apps/$NAME)
 EOF
 fi

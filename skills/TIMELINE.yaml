@@ -241,6 +241,19 @@ categories:
           - "how is my machine set up"
           - "my workflow conventions"
 
+      - name: mosaic
+        kind: guidance
+        intent:
+          - system
+          - debug
+        triggers:
+          - "start mosaic"
+          - "stop mosaic"
+          - "mosaic status"
+          - "open mosaic dashboard"
+          - "why is my app missing on mosaic"
+          - "debug mosaic"
+
       - name: music-tagger
         kind: media
         intent: media
